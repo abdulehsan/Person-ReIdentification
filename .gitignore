@@ -1,0 +1,79 @@
+# =============================================================================
+# ReID-360 / FYP — .gitignore
+# =============================================================================
+
+# Python & Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Datasets, Local Data & Extracted Person Crops (too large / private for GitHub)
+Datasets/
+data/
+crops/
+**/yolo*_crops/
+**/*_crops/
+
+# Secrets, Environment Files, Databases & Audio
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+*.wav
+
+# Model Weights & Cloned Third-Party Repositories
+weights/
+Repos/
+*.pth
+*.pt
+*.bin
+*.ckpt
+*.onnx
+*.safetensors
+*.weights
+
+# Large Embedding Arrays & FAISS Indexes (exceeds GitHub 100 MB limit)
+*.npy
+*.npz
+*.index
+*.faiss
+*.h5
+*.hdf5
+*.pkl
+*.pickle
+
+# Video Footage & Archives
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.dav
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+
+# Auto-generated PyVis Static Assets
+/lib/
+
+# Logs, Temp & OS / IDE Files
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
