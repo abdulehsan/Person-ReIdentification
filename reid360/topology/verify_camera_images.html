@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SAIVT-SoftBio Camera Mapping Verification</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f0f2f5; }
+        h1 { text-align: center; }
+        .container { display: flex; flex-wrap: wrap; justify-content: space-around; }
+        .column { width: 48%; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .card { border: 1px solid #ddd; padding: 10px; border-radius: 5px; text-align: center; background: #fafafa; }
+        .card img { max-width: 100%; height: auto; border-radius: 3px; }
+        .label { font-weight: bold; margin-top: 8px; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <h1>SAIVT-SoftBio Camera Mapping Verification</h1>
+    <p style="text-align: center; max-width: 800px; margin: 0 auto 20px auto;">
+        Compare the background reference images (from the calibration folders) on the left with the paper's example video frames (from Fig 2) on the right. Matching the physical locations (whiteboards, doors, elevator signs, layout geometry) gives the exact correspondence between the XML camera index and the paper's logical C1-C8 indices.
+    </p>
+    <div class="container">
+        <div class="column">
+            <h2>Calibration Background Images (XML Camera Index)</h2>
+            <div class="grid">
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera01.jpeg">
+                    <div class="label">Camera01 (xml: camera1)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera02.jpeg">
+                    <div class="label">Camera02 (xml: camera2)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera03.jpeg">
+                    <div class="label">Camera03 (xml: camera3)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera04.jpeg">
+                    <div class="label">Camera04 (xml: camera4)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera05.jpeg">
+                    <div class="label">Camera05 (xml: camera5)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera06.jpeg">
+                    <div class="label">Camera06 (xml: camera6)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera07.jpeg">
+                    <div class="label">Camera07 (xml: camera7)</div>
+                </div>
+                <div class="card">
+                    <img src="/Datasets/SAIVT-SoftBio/Calibration/C1--U1-17/Camera08.jpeg">
+                    <div class="label">Camera08 (xml: camera8)</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="column">
+            <h2>Paper Fig 2 Example Frames (C1 - C8)</h2>
+            <div class="grid">
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_1_Im1.jpg">
+                    <div class="label">C1 (Paper Fig 2: Im1)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_6_Im2.jpg">
+                    <div class="label">C2 (Paper Fig 2: Im2)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_5_Im3.jpg">
+                    <div class="label">C3 (Paper Fig 2: Im3)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_4_Im4.jpg">
+                    <div class="label">C4 (Paper Fig 2: Im4)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_0_Im5.jpg">
+                    <div class="label">C5 (Paper Fig 2: Im5)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_2_Im6.jpg">
+                    <div class="label">C6 (Paper Fig 2: Im6)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_3_Im7.jpg">
+                    <div class="label">C7 (Paper Fig 2: Im7)</div>
+                </div>
+                <div class="card">
+                    <img src="/reid360/topology/extracted_p3_7_Im8.jpg">
+                    <div class="label">C8 (Paper Fig 2: Im8)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
