@@ -1,0 +1,580 @@
+{
+  "models": {
+    "clipreid_vit_b_16": {
+      "model_id": "clipreid_vit_b_16",
+      "family": "CLIP-ReID",
+      "variant": "vit_b_16",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 87.56,
+        "one_hop_us_per_query": 73.79,
+        "tiered_us_per_query": 153.76,
+        "one_hop_speedup_x": 1.19,
+        "tiered_speedup_x": 0.57
+      },
+      "recommended_operating_point": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 79.64,
+        "rank5": 94.02,
+        "rank10": 97.71,
+        "mAP": 60.74,
+        "avg_candidates": 423.9,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 37.63,
+        "local_resolved_pct": 66.92,
+        "fallback_pct": 33.08
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 80.41,
+        "rank5": 94.02,
+        "rank10": 97.58,
+        "mAP": 61.48,
+        "avg_candidates": 488.4,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 28.13,
+        "local_resolved_pct": 51.02,
+        "fallback_pct": 48.98
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 79.64,
+        "rank5": 94.02,
+        "rank10": 97.71,
+        "mAP": 60.74,
+        "avg_candidates": 423.9,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 37.63,
+        "local_resolved_pct": 66.92,
+        "fallback_pct": 33.08
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 47.87,
+          "rank5": 69.13,
+          "rank10": 76.85,
+          "mrr": 57.33,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 54.8,
+          "rank5": 79.84,
+          "rank10": 88.19,
+          "mrr": 65.88,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 44
+      },
+      "eval_path": "reid360/benchmark/embeddings/clipreid_vit_b_16/topology_eval.json"
+    },
+    "clipreid_rn50": {
+      "model_id": "clipreid_rn50",
+      "family": "CLIP-ReID",
+      "variant": "rn50",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 416.7,
+        "one_hop_us_per_query": 174.28,
+        "tiered_us_per_query": 508.81,
+        "one_hop_speedup_x": 2.39,
+        "tiered_speedup_x": 0.82
+      },
+      "recommended_operating_point": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 63.99,
+        "rank5": 83.21,
+        "rank10": 89.31,
+        "mAP": 39.45,
+        "avg_candidates": 511.4,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 24.76,
+        "local_resolved_pct": 44.91,
+        "fallback_pct": 55.09
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 63.99,
+        "rank5": 83.33,
+        "rank10": 89.31,
+        "mAP": 39.6,
+        "avg_candidates": 590.1,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 13.17,
+        "local_resolved_pct": 24.81,
+        "fallback_pct": 75.19
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 63.99,
+        "rank5": 83.21,
+        "rank10": 89.31,
+        "mAP": 39.45,
+        "avg_candidates": 511.4,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 24.76,
+        "local_resolved_pct": 44.91,
+        "fallback_pct": 55.09
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 31.18,
+          "rank5": 47.09,
+          "rank10": 55.12,
+          "mrr": 39.3,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 36.85,
+          "rank5": 58.9,
+          "rank10": 67.72,
+          "mrr": 47.5,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 36
+      },
+      "eval_path": "reid360/benchmark/embeddings/clipreid_rn50/topology_eval.json"
+    },
+    "osnet_ibn_x1_0": {
+      "model_id": "osnet_ibn_x1_0",
+      "family": "OSNet",
+      "variant": "osnet_ibn_x1_0",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 73.27,
+        "one_hop_us_per_query": 69.46,
+        "tiered_us_per_query": 152.53,
+        "one_hop_speedup_x": 1.05,
+        "tiered_speedup_x": 0.48
+      },
+      "recommended_operating_point": {
+        "tau": 0.78,
+        "valid_queries": 786,
+        "rank1": 68.07,
+        "rank5": 85.88,
+        "rank10": 91.09,
+        "mAP": 45.75,
+        "avg_candidates": 435.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 35.91,
+        "local_resolved_pct": 64.5,
+        "fallback_pct": 35.5
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 67.56,
+        "rank5": 85.75,
+        "rank10": 91.35,
+        "mAP": 46.48,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 67.56,
+        "rank5": 85.75,
+        "rank10": 91.35,
+        "mAP": 46.48,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 37.32,
+          "rank5": 54.49,
+          "rank10": 61.1,
+          "mrr": 45.56,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 44.41,
+          "rank5": 65.98,
+          "rank10": 74.33,
+          "mrr": 54.4,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 44
+      },
+      "eval_path": "reid360/benchmark/embeddings/osnet_ibn_x1_0/topology_eval.json"
+    },
+    "osnet_ain_x1_0": {
+      "model_id": "osnet_ain_x1_0",
+      "family": "OSNet",
+      "variant": "osnet_ain_x1_0",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 72.74,
+        "one_hop_us_per_query": 68.68,
+        "tiered_us_per_query": 145.71,
+        "one_hop_speedup_x": 1.06,
+        "tiered_speedup_x": 0.5
+      },
+      "recommended_operating_point": {
+        "tau": 0.84,
+        "valid_queries": 786,
+        "rank1": 72.01,
+        "rank5": 87.79,
+        "rank10": 91.86,
+        "mAP": 47.5,
+        "avg_candidates": 516.0,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 24.08,
+        "local_resolved_pct": 44.27,
+        "fallback_pct": 55.73
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 72.14,
+        "rank5": 87.79,
+        "rank10": 91.86,
+        "mAP": 47.64,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 72.14,
+        "rank5": 87.79,
+        "rank10": 91.86,
+        "mAP": 47.64,
+        "avg_candidates": 678.8,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.12,
+        "local_resolved_pct": 0.25,
+        "fallback_pct": 99.75
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 37.48,
+          "rank5": 55.91,
+          "rank10": 63.62,
+          "mrr": 46.19,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 44.41,
+          "rank5": 66.93,
+          "rank10": 74.8,
+          "mrr": 54.86,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 43
+      },
+      "eval_path": "reid360/benchmark/embeddings/osnet_ain_x1_0/topology_eval.json"
+    },
+    "clipreid_vit_b_16_sie_olp": {
+      "model_id": "clipreid_vit_b_16_sie_olp",
+      "family": "CLIP-ReID",
+      "variant": "vit_b_16_sie_olp",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 117.3,
+        "one_hop_us_per_query": 97.49,
+        "tiered_us_per_query": 139.12,
+        "one_hop_speedup_x": 1.2,
+        "tiered_speedup_x": 0.84
+      },
+      "recommended_operating_point": {
+        "tau": 0.96,
+        "valid_queries": 786,
+        "rank1": 80.15,
+        "rank5": 92.88,
+        "rank10": 95.29,
+        "mAP": 61.67,
+        "avg_candidates": 477.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 29.73,
+        "local_resolved_pct": 53.44,
+        "fallback_pct": 46.56
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 79.39,
+        "rank5": 92.75,
+        "rank10": 95.42,
+        "mAP": 60.51,
+        "avg_candidates": 405.7,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 40.3,
+        "local_resolved_pct": 71.25,
+        "fallback_pct": 28.75
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 77.86,
+        "rank5": 92.37,
+        "rank10": 95.29,
+        "mAP": 58.27,
+        "avg_candidates": 347.5,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 48.87,
+        "local_resolved_pct": 84.61,
+        "fallback_pct": 15.39
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 50.08,
+          "rank5": 69.13,
+          "rank10": 78.27,
+          "mrr": 59.13,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 57.95,
+          "rank5": 78.43,
+          "rank10": 87.56,
+          "mrr": 67.71,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 49
+      },
+      "eval_path": "reid360/benchmark/embeddings/clipreid_vit_b_16_sie_olp/topology_eval.json"
+    },
+    "transreid_vit_base": {
+      "model_id": "transreid_vit_base",
+      "family": "TransReID",
+      "variant": "vit_base",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 77.18,
+        "one_hop_us_per_query": 95.62,
+        "tiered_us_per_query": 246.92,
+        "one_hop_speedup_x": 0.81,
+        "tiered_speedup_x": 0.31
+      },
+      "recommended_operating_point": {
+        "tau": 0.78,
+        "valid_queries": 786,
+        "rank1": 79.39,
+        "rank5": 93.13,
+        "rank10": 95.29,
+        "mAP": 57.46,
+        "avg_candidates": 530.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 21.92,
+        "local_resolved_pct": 39.82,
+        "fallback_pct": 60.18
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 79.01,
+        "rank5": 93.13,
+        "rank10": 95.29,
+        "mAP": 57.47,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 79.01,
+        "rank5": 93.13,
+        "rank10": 95.29,
+        "mAP": 57.47,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 43.46,
+          "rank5": 65.83,
+          "rank10": 72.6,
+          "mrr": 53.38,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 49.61,
+          "rank5": 77.01,
+          "rank10": 85.04,
+          "mrr": 62.19,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 39
+      },
+      "eval_path": "reid360/benchmark/embeddings/transreid_vit_base/topology_eval.json"
+    },
+    "transreid_vit_jpm_sie": {
+      "model_id": "transreid_vit_jpm_sie",
+      "family": "TransReID",
+      "variant": "vit_jpm_sie",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 475.11,
+        "one_hop_us_per_query": 146.5,
+        "tiered_us_per_query": 687.86,
+        "one_hop_speedup_x": 3.24,
+        "tiered_speedup_x": 0.69
+      },
+      "recommended_operating_point": {
+        "tau": 0.8,
+        "valid_queries": 786,
+        "rank1": 77.61,
+        "rank5": 91.98,
+        "rank10": 95.42,
+        "mAP": 56.93,
+        "avg_candidates": 485.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 28.55,
+        "local_resolved_pct": 51.27,
+        "fallback_pct": 48.73
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 77.48,
+        "rank5": 92.11,
+        "rank10": 95.42,
+        "mAP": 56.98,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 77.48,
+        "rank5": 92.11,
+        "rank10": 95.42,
+        "mAP": 56.98,
+        "avg_candidates": 679.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 0.0,
+        "local_resolved_pct": 0.0,
+        "fallback_pct": 100.0
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 44.57,
+          "rank5": 65.67,
+          "rank10": 74.17,
+          "mrr": 54.45,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 51.97,
+          "rank5": 77.32,
+          "rank10": 85.67,
+          "mrr": 63.46,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 46
+      },
+      "eval_path": "reid360/benchmark/embeddings/transreid_vit_jpm_sie/topology_eval.json"
+    },
+    "transreid_ssl_vit_base_ics": {
+      "model_id": "transreid_ssl_vit_base_ics",
+      "family": "TransReID",
+      "variant": "vit_ssl_ics",
+      "latency": {
+        "repeats": 100,
+        "global_us_per_query": 98.21,
+        "one_hop_us_per_query": 102.7,
+        "tiered_us_per_query": 238.73,
+        "one_hop_speedup_x": 0.96,
+        "tiered_speedup_x": 0.41
+      },
+      "recommended_operating_point": {
+        "tau": 0.9,
+        "valid_queries": 786,
+        "rank1": 86.77,
+        "rank5": 96.56,
+        "rank10": 98.35,
+        "mAP": 69.54,
+        "avg_candidates": 370.0,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 45.56,
+        "local_resolved_pct": 80.03,
+        "fallback_pct": 19.97
+      },
+      "recommended_tau_0_95": {
+        "tau": 0.95,
+        "valid_queries": 786,
+        "rank1": 86.9,
+        "rank5": 96.69,
+        "rank10": 98.35,
+        "mAP": 71.94,
+        "avg_candidates": 561.0,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 17.45,
+        "local_resolved_pct": 31.55,
+        "fallback_pct": 68.45
+      },
+      "recommended_tau_0_94": {
+        "tau": 0.94,
+        "valid_queries": 786,
+        "rank1": 87.15,
+        "rank5": 96.69,
+        "rank10": 98.35,
+        "mAP": 71.92,
+        "avg_candidates": 509.6,
+        "global_avg_candidates": 679.6,
+        "search_saved_pct": 25.02,
+        "local_resolved_pct": 45.04,
+        "fallback_pct": 54.96
+      },
+      "next_camera_handoff": {
+        "total_transitions": 635,
+        "global": {
+          "rank1": 58.74,
+          "rank5": 78.74,
+          "rank10": 84.57,
+          "mrr": 67.81,
+          "avg_candidates": 673.7
+        },
+        "topology_1hop": {
+          "rank1": 68.35,
+          "rank5": 87.4,
+          "rank10": 94.33,
+          "mrr": 77.26,
+          "avg_candidates": 286.2,
+          "search_saved_pct": 57.52
+        },
+        "rescue_count": 59
+      },
+      "eval_path": "reid360/benchmark/embeddings/transreid_ssl_vit_base_ics/topology_eval.json"
+    }
+  }
+}

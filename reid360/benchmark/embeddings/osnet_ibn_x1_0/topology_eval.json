@@ -1,0 +1,607 @@
+{
+  "model_id": "osnet_ibn_x1_0",
+  "stats": {
+    "family": "OSNet",
+    "variant": "osnet_ibn_x1_0",
+    "weights": "osnet_ibn_x1_0_msmt17.pth",
+    "gpu_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "batch_size": 16,
+    "input_size": [
+      256,
+      128
+    ],
+    "embedding_dim": 512,
+    "total_params_M": 4.3,
+    "visual_params_M": 2.17,
+    "checkpoint_MB": 16.48,
+    "num_frames": 33419,
+    "num_tracklets": 787,
+    "num_subjects": 152,
+    "pure_gpu_infer_sec": 69.826,
+    "total_wall_sec": 88.735,
+    "ms_per_image_infer": 2.089,
+    "fps_infer": 478.6,
+    "fps_wall": 376.62,
+    "peak_vram_allocated_MB": 208.74,
+    "peak_vram_reserved_MB": 262.0
+  },
+  "latency": {
+    "repeats": 100,
+    "global_us_per_query": 73.27,
+    "one_hop_us_per_query": 69.46,
+    "tiered_us_per_query": 152.53,
+    "one_hop_speedup_x": 1.05,
+    "tiered_speedup_x": 0.48
+  },
+  "tiered_fallback_sweep": [
+    {
+      "tau": 0.0,
+      "valid_queries": 786,
+      "rank1": 63.23,
+      "rank5": 81.04,
+      "rank10": 86.51,
+      "mAP": 29.25,
+      "avg_candidates": 274.3,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 59.64,
+      "local_resolved_pct": 100.0,
+      "fallback_pct": 0.0
+    },
+    {
+      "tau": 0.78,
+      "valid_queries": 786,
+      "rank1": 68.07,
+      "rank5": 85.88,
+      "rank10": 91.09,
+      "mAP": 45.75,
+      "avg_candidates": 435.6,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 35.91,
+      "local_resolved_pct": 64.5,
+      "fallback_pct": 35.5
+    },
+    {
+      "tau": 0.8,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 86.01,
+      "rank10": 91.35,
+      "mAP": 46.2,
+      "avg_candidates": 477.8,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 29.7,
+      "local_resolved_pct": 54.07,
+      "fallback_pct": 45.93
+    },
+    {
+      "tau": 0.82,
+      "valid_queries": 786,
+      "rank1": 67.18,
+      "rank5": 86.01,
+      "rank10": 91.48,
+      "mAP": 46.35,
+      "avg_candidates": 514.3,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 24.32,
+      "local_resolved_pct": 44.66,
+      "fallback_pct": 55.34
+    },
+    {
+      "tau": 0.84,
+      "valid_queries": 786,
+      "rank1": 67.3,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.42,
+      "avg_candidates": 557.7,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 17.94,
+      "local_resolved_pct": 33.33,
+      "fallback_pct": 66.67
+    },
+    {
+      "tau": 0.86,
+      "valid_queries": 786,
+      "rank1": 67.43,
+      "rank5": 85.62,
+      "rank10": 91.35,
+      "mAP": 46.46,
+      "avg_candidates": 602.4,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 11.36,
+      "local_resolved_pct": 21.25,
+      "fallback_pct": 78.75
+    },
+    {
+      "tau": 0.88,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.47,
+      "avg_candidates": 642.6,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 5.45,
+      "local_resolved_pct": 10.31,
+      "fallback_pct": 89.69
+    },
+    {
+      "tau": 0.9,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 665.4,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 2.1,
+      "local_resolved_pct": 3.94,
+      "fallback_pct": 96.06
+    },
+    {
+      "tau": 0.92,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 675.9,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 0.55,
+      "local_resolved_pct": 1.02,
+      "fallback_pct": 98.98
+    },
+    {
+      "tau": 0.93,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 677.7,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 0.28,
+      "local_resolved_pct": 0.51,
+      "fallback_pct": 99.49
+    },
+    {
+      "tau": 0.94,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 679.6,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 0.0,
+      "local_resolved_pct": 0.0,
+      "fallback_pct": 100.0
+    },
+    {
+      "tau": 0.945,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 679.6,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 0.0,
+      "local_resolved_pct": 0.0,
+      "fallback_pct": 100.0
+    },
+    {
+      "tau": 0.95,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 679.6,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 0.0,
+      "local_resolved_pct": 0.0,
+      "fallback_pct": 100.0
+    },
+    {
+      "tau": 0.96,
+      "valid_queries": 786,
+      "rank1": 67.56,
+      "rank5": 85.75,
+      "rank10": 91.35,
+      "mAP": 46.48,
+      "avg_candidates": 679.6,
+      "global_avg_candidates": 679.6,
+      "search_saved_pct": 0.0,
+      "local_resolved_pct": 0.0,
+      "fallback_pct": 100.0
+    }
+  ],
+  "recommended_operating_point": {
+    "tau": 0.78,
+    "valid_queries": 786,
+    "rank1": 68.07,
+    "rank5": 85.88,
+    "rank10": 91.09,
+    "mAP": 45.75,
+    "avg_candidates": 435.6,
+    "global_avg_candidates": 679.6,
+    "search_saved_pct": 35.91,
+    "local_resolved_pct": 64.5,
+    "fallback_pct": 35.5
+  },
+  "recommended_tau_0_95": {
+    "tau": 0.95,
+    "valid_queries": 786,
+    "rank1": 67.56,
+    "rank5": 85.75,
+    "rank10": 91.35,
+    "mAP": 46.48,
+    "avg_candidates": 679.6,
+    "global_avg_candidates": 679.6,
+    "search_saved_pct": 0.0,
+    "local_resolved_pct": 0.0,
+    "fallback_pct": 100.0
+  },
+  "recommended_tau_0_94": {
+    "tau": 0.94,
+    "valid_queries": 786,
+    "rank1": 67.56,
+    "rank5": 85.75,
+    "rank10": 91.35,
+    "mAP": 46.48,
+    "avg_candidates": 679.6,
+    "global_avg_candidates": 679.6,
+    "search_saved_pct": 0.0,
+    "local_resolved_pct": 0.0,
+    "fallback_pct": 100.0
+  },
+  "next_camera_handoff": {
+    "total_transitions": 635,
+    "skipped_missing": 1,
+    "in_1hop_count": 624,
+    "in_1hop_pct": 98.27,
+    "global": {
+      "rank1": 37.32,
+      "rank5": 54.49,
+      "rank10": 61.1,
+      "mrr": 45.56,
+      "avg_candidates": 673.7
+    },
+    "topology_1hop": {
+      "rank1": 44.41,
+      "rank5": 65.98,
+      "rank10": 74.33,
+      "mrr": 54.4,
+      "avg_candidates": 286.2,
+      "search_saved_pct": 57.52
+    },
+    "per_camera": {
+      "1": {
+        "transitions": 106,
+        "global_r1": 36.79,
+        "topo_r1": 38.68,
+        "delta_r1": 1.89,
+        "global_cands": 665.3,
+        "topo_cands": 325.3,
+        "saved_pct": 51.1
+      },
+      "2": {
+        "transitions": 20,
+        "global_r1": 25.0,
+        "topo_r1": 25.0,
+        "delta_r1": 0.0,
+        "global_cands": 754.5,
+        "topo_cands": 414.0,
+        "saved_pct": 45.1
+      },
+      "3": {
+        "transitions": 104,
+        "global_r1": 33.65,
+        "topo_r1": 43.27,
+        "delta_r1": 9.62,
+        "global_cands": 667.4,
+        "topo_cands": 241.9,
+        "saved_pct": 63.7
+      },
+      "4": {
+        "transitions": 61,
+        "global_r1": 3.28,
+        "topo_r1": 22.95,
+        "delta_r1": 19.67,
+        "global_cands": 683.3,
+        "topo_cands": 116.0,
+        "saved_pct": 83.0
+      },
+      "5": {
+        "transitions": 103,
+        "global_r1": 37.86,
+        "topo_r1": 44.66,
+        "delta_r1": 6.8,
+        "global_cands": 658.1,
+        "topo_cands": 368.2,
+        "saved_pct": 44.0
+      },
+      "6": {
+        "transitions": 41,
+        "global_r1": 36.59,
+        "topo_r1": 43.9,
+        "delta_r1": 7.32,
+        "global_cands": 707.6,
+        "topo_cands": 226.0,
+        "saved_pct": 68.1
+      },
+      "7": {
+        "transitions": 94,
+        "global_r1": 46.81,
+        "topo_r1": 54.26,
+        "delta_r1": 7.45,
+        "global_cands": 674.1,
+        "topo_cands": 317.3,
+        "saved_pct": 52.9
+      },
+      "8": {
+        "transitions": 106,
+        "global_r1": 54.72,
+        "topo_r1": 58.49,
+        "delta_r1": 3.77,
+        "global_cands": 669.1,
+        "topo_cands": 280.3,
+        "saved_pct": 58.1
+      }
+    },
+    "rescue_count": 44,
+    "rescue_cases": [
+      {
+        "subject_id": 137,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 116,
+        "topo_rank_of_true": 1,
+        "global_candidates": 683,
+        "topo_candidates": 116,
+        "saved_pct": 83.0,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 137,
+          "camera_id": 4,
+          "num_frames": 40,
+          "rep_crop": "p137_c4_8733.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 100,
+          "camera_id": 5,
+          "score": 0.7781,
+          "rep_crop": "p100_c5_6690.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 137,
+          "camera_id": 3,
+          "score": 0.6036,
+          "rep_crop": "p137_c3_8851.jpg"
+        }
+      },
+      {
+        "subject_id": 95,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 52,
+        "topo_rank_of_true": 1,
+        "global_candidates": 682,
+        "topo_candidates": 116,
+        "saved_pct": 83.0,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 95,
+          "camera_id": 4,
+          "num_frames": 50,
+          "rep_crop": "p095_c4_6771.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 146,
+          "camera_id": 5,
+          "score": 0.7462,
+          "rep_crop": "p146_c5_1501.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 95,
+          "camera_id": 3,
+          "score": 0.6522,
+          "rep_crop": "p095_c3_6861.jpg"
+        }
+      },
+      {
+        "subject_id": 82,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 39,
+        "topo_rank_of_true": 1,
+        "global_candidates": 682,
+        "topo_candidates": 116,
+        "saved_pct": 83.0,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 82,
+          "camera_id": 4,
+          "num_frames": 41,
+          "rep_crop": "p082_c4_0800.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 100,
+          "camera_id": 1,
+          "score": 0.7203,
+          "rep_crop": "p100_c1_6751.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 82,
+          "camera_id": 3,
+          "score": 0.6304,
+          "rep_crop": "p082_c3_0931.jpg"
+        }
+      },
+      {
+        "subject_id": 72,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 26,
+        "topo_rank_of_true": 1,
+        "global_candidates": 686,
+        "topo_candidates": 116,
+        "saved_pct": 83.1,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 72,
+          "camera_id": 4,
+          "num_frames": 50,
+          "rep_crop": "p072_c4_11551.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 68,
+          "camera_id": 2,
+          "score": 0.7125,
+          "rep_crop": "p068_c2_4890.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 72,
+          "camera_id": 3,
+          "score": 0.5719,
+          "rep_crop": "p072_c3_11651.jpg"
+        }
+      },
+      {
+        "subject_id": 103,
+        "from_cam": 3,
+        "to_cam": 4,
+        "global_rank_of_true": 16,
+        "topo_rank_of_true": 1,
+        "global_candidates": 666,
+        "topo_candidates": 242,
+        "saved_pct": 63.7,
+        "neighbors": [
+          2,
+          4,
+          8
+        ],
+        "query": {
+          "subject_id": 103,
+          "camera_id": 3,
+          "num_frames": 50,
+          "rep_crop": "p103_c3_2821.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 21,
+          "camera_id": 5,
+          "score": 0.8169,
+          "rep_crop": "p021_c5_1151.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 103,
+          "camera_id": 4,
+          "score": 0.7446,
+          "rep_crop": "p103_c4_2921.jpg"
+        }
+      },
+      {
+        "subject_id": 148,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 14,
+        "topo_rank_of_true": 1,
+        "global_candidates": 682,
+        "topo_candidates": 116,
+        "saved_pct": 83.0,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 148,
+          "camera_id": 4,
+          "num_frames": 21,
+          "rep_crop": "p148_c4_5640.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 34,
+          "camera_id": 5,
+          "score": 0.7638,
+          "rep_crop": "p034_c5_2664.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 148,
+          "camera_id": 3,
+          "score": 0.6784,
+          "rep_crop": "p148_c3_5792.jpg"
+        }
+      },
+      {
+        "subject_id": 63,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 14,
+        "topo_rank_of_true": 1,
+        "global_candidates": 682,
+        "topo_candidates": 116,
+        "saved_pct": 83.0,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 63,
+          "camera_id": 4,
+          "num_frames": 50,
+          "rep_crop": "p063_c4_3387.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 121,
+          "camera_id": 2,
+          "score": 0.7362,
+          "rep_crop": "p121_c2_0271.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 63,
+          "camera_id": 3,
+          "score": 0.6653,
+          "rep_crop": "p063_c3_3508.jpg"
+        }
+      },
+      {
+        "subject_id": 59,
+        "from_cam": 4,
+        "to_cam": 3,
+        "global_rank_of_true": 9,
+        "topo_rank_of_true": 1,
+        "global_candidates": 685,
+        "topo_candidates": 116,
+        "saved_pct": 83.1,
+        "neighbors": [
+          3
+        ],
+        "query": {
+          "subject_id": 59,
+          "camera_id": 4,
+          "num_frames": 50,
+          "rep_crop": "p059_c4_1179.jpg"
+        },
+        "global_top1_wrong": {
+          "subject_id": 87,
+          "camera_id": 1,
+          "score": 0.772,
+          "rep_crop": "p087_c1_7050.jpg"
+        },
+        "topo_top1_match": {
+          "subject_id": 59,
+          "camera_id": 3,
+          "score": 0.7583,
+          "rep_crop": "p059_c3_1300.jpg"
+        }
+      }
+    ]
+  }
+}

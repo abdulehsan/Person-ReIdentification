@@ -1,0 +1,25 @@
+{
+  "family": "CLIP-ReID",
+  "variant": "vit_b_16",
+  "weights": "MSMT17_clipreid_ViT-B-16_60.pth",
+  "gpu_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "batch_size": 16,
+  "input_size": [
+    256,
+    128
+  ],
+  "embedding_dim": 1280,
+  "total_params_M": 127.74,
+  "visual_params_M": 86.14,
+  "checkpoint_MB": 487.57,
+  "num_frames": 33419,
+  "num_tracklets": 787,
+  "num_subjects": 152,
+  "pure_gpu_infer_sec": 240.882,
+  "total_wall_sec": 255.565,
+  "ms_per_image_infer": 7.208,
+  "fps_infer": 138.74,
+  "fps_wall": 130.77,
+  "peak_vram_allocated_MB": 601.44,
+  "peak_vram_reserved_MB": 1048.0
+}

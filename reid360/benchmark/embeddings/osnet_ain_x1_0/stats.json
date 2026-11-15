@@ -1,0 +1,25 @@
+{
+  "family": "OSNet",
+  "variant": "osnet_ain_x1_0",
+  "weights": "osnet_ain_x1_0_msmt17.pth",
+  "gpu_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "batch_size": 16,
+  "input_size": [
+    256,
+    128
+  ],
+  "embedding_dim": 512,
+  "total_params_M": 4.29,
+  "visual_params_M": 2.17,
+  "checkpoint_MB": 16.49,
+  "num_frames": 33419,
+  "num_tracklets": 787,
+  "num_subjects": 152,
+  "pure_gpu_infer_sec": 66.735,
+  "total_wall_sec": 80.518,
+  "ms_per_image_infer": 1.997,
+  "fps_infer": 500.77,
+  "fps_wall": 415.05,
+  "peak_vram_allocated_MB": 184.66,
+  "peak_vram_reserved_MB": 260.0
+}

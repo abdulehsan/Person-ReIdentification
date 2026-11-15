@@ -1,0 +1,25 @@
+{
+  "family": "TransReID",
+  "variant": "vit_jpm_sie",
+  "weights": "MSMT17_transreid_vit_jpm_sie.pth",
+  "gpu_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "batch_size": 16,
+  "input_size": [
+    256,
+    128
+  ],
+  "embedding_dim": 3840,
+  "total_params_M": 104.77,
+  "visual_params_M": 100.01,
+  "checkpoint_MB": 399.79,
+  "num_frames": 33419,
+  "num_tracklets": 787,
+  "num_subjects": 152,
+  "pure_gpu_infer_sec": 416.731,
+  "total_wall_sec": 435.722,
+  "ms_per_image_infer": 12.47,
+  "fps_infer": 80.19,
+  "fps_wall": 76.7,
+  "peak_vram_allocated_MB": 530.04,
+  "peak_vram_reserved_MB": 682.0
+}

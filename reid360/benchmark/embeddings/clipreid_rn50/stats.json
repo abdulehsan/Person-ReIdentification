@@ -1,0 +1,25 @@
+{
+  "family": "CLIP-ReID",
+  "variant": "rn50",
+  "weights": "MSMT17_clipreid_RN50.pth",
+  "gpu_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "batch_size": 16,
+  "input_size": [
+    256,
+    128
+  ],
+  "embedding_dim": 3072,
+  "total_params_M": 82.21,
+  "visual_params_M": 38.48,
+  "checkpoint_MB": 314.16,
+  "num_frames": 33419,
+  "num_tracklets": 787,
+  "num_subjects": 152,
+  "pure_gpu_infer_sec": 122.124,
+  "total_wall_sec": 136.548,
+  "ms_per_image_infer": 3.654,
+  "fps_infer": 273.65,
+  "fps_wall": 244.74,
+  "peak_vram_allocated_MB": 468.29,
+  "peak_vram_reserved_MB": 644.0
+}
