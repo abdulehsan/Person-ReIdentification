@@ -14,3 +14,9 @@ regex
 scikit-image
 Pillow
 onnxscript
+
+# ReID-360 Live Studio (YOLO26l + BoT-SORT + FastAPI Command Center)
+fastapi
+uvicorn[standard]
+python-multipart
+lap

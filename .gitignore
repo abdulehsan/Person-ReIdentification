@@ -53,7 +53,8 @@ Repos/
 *.pkl
 *.pickle
 
-# Video Footage & Archives
+# Video Footage, Studio Exports & Archives
+reid360/studio/exports/
 *.mp4
 *.avi
 *.mkv
