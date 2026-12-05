@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReID-360 — Multi-Camera Surveillance Command Center</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <!-- TOP ENTERPRISE HEADER -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-name">ReID-360</span>
+        <span class="pill pill-green" id="hdr-health"><span class="dot"></span>Healthy</span>
+      </div>
+      <div class="subject-picker">
+        <label for="subject-select">Sequence</label>
+        <select id="subject-select"></select>
+      </div>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="global-search" type="text" placeholder="Filter ID (e.g. P-0001) or Cam..." />
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <button id="btn-play" class="btn btn-navy btn-sm">▶ Play Live</button>
+      <button id="btn-step" class="btn btn-ghost btn-sm" title="Advance 1 step">⏭ Step</button>
+      <button id="btn-reset" class="btn btn-ghost btn-sm" title="Restart sequence">↺ Reset</button>
+      <div class="scrubber-wrap">
+        <input id="timeline-slider" type="range" min="0" max="100" value="0" />
+        <span id="frame-counter" class="mono-xs">F:0000</span>
+      </div>
+      <select id="speed-select" class="compact-select" title="Playback stride">
+        <option value="1">0.5× (Every frame)</option>
+        <option value="2" selected>1× (Real-time)</option>
+        <option value="4">2× (Fast walk)</option>
+      </select>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btn-enhance" class="toggle-chip active" title="De-interlace + CLAHE + Sharpen">HD Enhance: ON</button>
+      <button id="btn-topo-gate" class="toggle-chip active" title="1-Hop Physical Topology Prior">Topology: ON</button>
+      <button id="btn-export-mp4" class="btn btn-outline btn-sm" title="Render enhanced MP4 clip">⬇ Export MP4</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- LEFT MIDNIGHT NAVY SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-title">SURVEILLANCE CORE</div>
+        <div class="sidebar-sub">SAIVT-SOFTBIO · 8 CAMERAS</div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>DASHBOARD</span>
+        </button>
+        <button class="nav-item" data-view="query">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>QUERY</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <span>TRACK HISTORY</span>
+        </button>
+        <button class="nav-item" data-view="topology">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.6 7.5 11 15.2M15.4 7.5 13 15.2M9 6h6"/></svg>
+          <span>TOPOLOGY</span>
+        </button>
+        <button class="nav-item" data-view="alerts">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>ALERTS</span>
+          <span class="nav-badge" id="nav-alert-badge" style="display:none">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>SETTINGS</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="legend-card">
+          <div class="legend-title">LIVE BOX LEGEND</div>
+          <div class="legend-row"><span class="sw sw-target"></span>Target of Interest</div>
+          <div class="legend-row"><span class="sw sw-handoff"></span>Re-ID Handoff Match</div>
+          <div class="legend-row"><span class="sw sw-amber"></span>BoT-SORT Resolving</div>
+          <div class="legend-row"><span class="sw sw-bystander"></span>Tracked Bystander</div>
+        </div>
+        <div class="sidebar-model-pill" id="sidebar-model-name">OSNet AIN-x1.0</div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-area">
+      <!-- ==================== VIEW 1: DASHBOARD (8-CAM CCTV WALL) ==================== -->
+      <section class="view active" id="view-dashboard">
+        <div class="dash-layout">
+          <div class="dash-center">
+            <div class="page-header">
+              <div>
+                <h1>Dashboard Overview</h1>
+                <p>Live YOLO26l + per-camera BoT-SORT + Topology Re-ID across 8 synchronized feeds. Click any camera to enlarge, or click a person box to lock Target ID.</p>
+              </div>
+              <div class="header-actions">
+                <div class="seg-control">
+                  <button id="layout-grid" class="seg-btn active">8-Cam Wall</button>
+                  <button id="layout-focus" class="seg-btn">Focus View</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live BoT-SORT -> ReID Handoff Banner -->
+            <div class="handoff-banner" id="handoff-banner">
+              <span class="hb-tag">LIVE RE-ID PIPELINE</span>
+              <span class="hb-msg" id="handoff-banner-text">Press Play Live to stream YOLO26l + BoT-SORT + Re-ID across 8 cameras.</span>
+            </div>
+
+            <!-- 8-Cam Wall Grid -->
+            <div class="cam-grid" id="cam-grid"></div>
+
+            <!-- Single-Camera Enlarged Focus View -->
+            <div class="cam-focus-wrap" id="cam-focus-wrap" style="display:none">
+              <div class="focus-stage">
+                <div class="focus-bar">
+                  <div>
+                    <span class="badge-live" id="focus-status">ACTIVE</span>
+                    <strong id="focus-cam-title">Cam 1 · Left Foyer Upper</strong>
+                  </div>
+                  <div class="focus-bar-right">
+                    <span class="muted-xs">Tip: Click directly on any person box to lock Target of Interest</span>
+                    <button id="btn-back-grid" class="btn btn-outline btn-sm">⊞ Back to 8-Cam Wall</button>
+                  </div>
+                </div>
+                <div class="focus-img-holder">
+                  <img id="focus-img" alt="Focused CCTV Camera" />
+                </div>
+              </div>
+              <div class="focus-strip" id="focus-strip"></div>
+            </div>
+
+            <!-- Live Event Feed Ticker -->
+            <div class="card event-card">
+              <div class="card-head">
+                <h3>Live BoT-SORT → ReID-360 Handoff Log</h3>
+                <span class="pill pill-blue" id="handoff-count-pill">0 Handoffs</span>
+              </div>
+              <div class="event-list" id="dashboard-events"></div>
+            </div>
+          </div>
+
+          <!-- Right Panel: Active Identities (Mockup 5) -->
+          <aside class="right-panel">
+            <div class="rp-head">
+              <h3>Active Identities</h3>
+              <span class="pill pill-slate" id="rp-id-count">0</span>
+            </div>
+            <div class="rp-sub">Click any identity to highlight as Target across all 8 cameras</div>
+            <div class="id-cards" id="active-identities-list"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: QUERY (MOCKUP 1 & 6) ==================== -->
+      <section class="view" id="view-query">
+        <div class="page-header">
+          <div>
+            <h1>Query &amp; Predictive Tracking</h1>
+            <p>Inspect target visual match, search by uploaded person crop, and view topology-predicted next camera.</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-query-history" class="btn btn-outline btn-sm">View Full History</button>
+            <button id="btn-query-export" class="btn btn-navy btn-sm">Export Target JSON</button>
+          </div>
+        </div>
+
+        <div class="query-grid">
+          <!-- Left Query Controls + Match Card -->
+          <div class="query-main">
+            <div class="card query-search-bar">
+              <div class="qs-col">
+                <label class="field-label">SELECT TARGET IDENTITY</label>
+                <select id="query-id-select" class="full-select"></select>
+              </div>
+              <div class="qs-col">
+                <label class="field-label">OR SEARCH BY PERSON IMAGE (LIVE GPU RE-ID)</label>
+                <label class="upload-drop" for="query-image-input">
+                  <span>⬆ Upload / Drop person crop (.jpg / .png)</span>
+                  <input id="query-image-input" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+
+            <div class="card" id="query-result-card">
+              <div class="qr-top">
+                <div class="qr-id-group">
+                  <span class="id-chip" id="qr-id-badge">ID: —</span>
+                  <span class="status-text" id="qr-status">STATUS: STANDBY</span>
+                </div>
+                <span class="pill pill-green" id="qr-conf-pill">CONFIDENCE —</span>
+              </div>
+
+              <div class="qr-thumbs">
+                <div class="qr-thumb-box">
+                  <div class="field-label">INITIAL LOCK THUMBNAIL</div>
+                  <div class="thumb-frame"><img id="qr-init-img" alt="Initial lock" /></div>
+                </div>
+                <div class="qr-thumb-box">
+                  <div class="field-label">LATEST LIVE SYSTEM MATCH</div>
+                  <div class="thumb-frame"><img id="qr-latest-img" alt="Latest match" /></div>
+                </div>
+              </div>
+
+              <div class="qr-meta-row">
+                <div><div class="field-label">LAST KNOWN LOCATION</div><strong id="qr-last-loc">—</strong></div>
+                <div><div class="field-label">LAST FRAME</div><strong id="qr-last-frame">—</strong></div>
+                <div><div class="field-label">CAMERAS TRAVERSED</div><strong id="qr-cams-count">—</strong></div>
+                <div><div class="field-label">RE-ID MODEL</div><strong id="qr-model-label">—</strong></div>
+              </div>
+            </div>
+
+            <!-- Image Query Ranked Matches (shown after image upload) -->
+            <div class="card" id="img-query-results-card" style="display:none">
+              <div class="card-head">
+                <h3>Image Similarity Top Matches</h3>
+                <span class="pill pill-blue">Live Cosine Ranking</span>
+              </div>
+              <div class="img-match-grid" id="img-query-matches"></div>
+            </div>
+
+            <!-- Condensed Track History Trail (Mockup 1 bottom) -->
+            <div class="card">
+              <div class="card-head">
+                <h3>Condensed Track History Trail</h3>
+                <span class="pill pill-slate" id="qr-trail-count">0 Nodes</span>
+              </div>
+              <div class="trail-flow" id="qr-trail-flow"></div>
+            </div>
+          </div>
+
+          <!-- Right Card: Predicted Next Location (Mockup 1 right) -->
+          <div class="card predict-card">
+            <h3>Predicted Next Location</h3>
+            <p class="muted-xs">Computed live from SAIVT-SoftBio 1-hop physical transition probabilities</p>
+            <div class="ring-wrap">
+              <svg viewBox="0 0 120 120" class="prob-ring">
+                <circle cx="60" cy="60" r="48" class="ring-bg" />
+                <circle cx="60" cy="60" r="48" class="ring-fg" id="pred-ring-fg" stroke-dasharray="301.6" stroke-dashoffset="301.6" />
+              </svg>
+              <div class="ring-center">
+                <div class="ring-pct" id="pred-pct">—%</div>
+                <div class="ring-sub">PROBABILITY</div>
+              </div>
+            </div>
+
+            <div class="pred-dest-box">
+              <div class="field-label">TARGET DESTINATION</div>
+              <strong id="pred-dest-name">—</strong>
+              <div class="muted-xs" id="pred-dest-eta">Waiting for active track...</div>
+            </div>
+
+            <div class="pred-alts" id="pred-alts"></div>
+            <button id="btn-jump-pred" class="btn btn-outline full-w">Focus Predicted Camera</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: TRACK HISTORY (MOCKUP 3) ==================== -->
+      <section class="view" id="view-history">
+        <div class="page-header">
+          <div>
+            <h1>Track History &amp; Audit Trail</h1>
+            <p>Comprehensive camera-by-camera log of BoT-SORT local tracks re-linked to persistent Global IDs.</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-hist-csv" class="btn btn-outline btn-sm">⬇ Export CSV</button>
+            <button id="btn-hist-json" class="btn btn-navy btn-sm">&lt;/&gt; Export JSON</button>
+          </div>
+        </div>
+
+        <div class="card hist-summary" id="hist-summary">
+          <img id="hist-thumb" class="hist-avatar" alt="Target" />
+          <div class="hist-stat"><div class="field-label">TARGET ID</div><strong id="hist-id">—</strong></div>
+          <div class="hist-stat"><div class="field-label">FIRST SEEN</div><strong id="hist-first">—</strong></div>
+          <div class="hist-stat"><div class="field-label">LAST SEEN</div><strong id="hist-last">—</strong></div>
+          <div class="hist-stat"><div class="field-label">TRACKING METRICS</div><strong id="hist-metrics">—</strong></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Movement Sequence Trail</h3>
+          </div>
+          <div class="trail-flow" id="hist-trail-flow"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Event Log — Cross-Camera Re-ID Audit Trail</h3>
+            <span class="pill pill-slate" id="hist-rows-count">0 segments</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>CAMERA NODE</th>
+                  <th>BoT-SORT LOCAL ID</th>
+                  <th>ENTRY FRAME</th>
+                  <th>EXIT FRAME</th>
+                  <th>CONFIDENCE SCORE</th>
+                  <th>HANDOFF STATUS</th>
+                </tr>
+              </thead>
+              <tbody id="hist-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: TOPOLOGY NETWORK (MOCKUP 2) ==================== -->
+      <section class="view" id="view-topology">
+        <div class="page-header">
+          <div>
+            <h1>Topology Network — SAIVT-SoftBio 8 Cameras</h1>
+            <p>Physical camera floorplan, directional FOV cones, live Target beacon, and verified 1-hop transition graph.</p>
+          </div>
+          <div class="header-actions">
+            <span class="pill pill-blue">1-Hop Coverage: 95.8%</span>
+          </div>
+        </div>
+
+        <div class="topo-layout">
+          <div class="card topo-canvas-card">
+            <svg id="topo-svg" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+
+          <div class="card topo-inspector">
+            <div class="card-head">
+              <h3>Edge &amp; Node Details</h3>
+              <span class="pill pill-green">Synced</span>
+            </div>
+            <div id="topo-edge-details">
+              <p class="muted-xs">Click any camera node or connecting edge on the floorplan to inspect live transition statistics and focus its feed.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: ALERTS (MOCKUP 4) ==================== -->
+      <section class="view" id="view-alerts">
+        <div class="page-header">
+          <div>
+            <h1>Alert Management &amp; Telemetry</h1>
+            <p>Real-time monitoring of missing-target timeouts and verified cross-camera Re-ID handoffs.</p>
+          </div>
+        </div>
+
+        <div class="alerts-top-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>Active &amp; Recent Alerts</h3>
+              <span class="pill pill-red" id="alerts-active-pill">0 Active</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ALERT ID</th>
+                    <th>IDENTITY</th>
+                    <th>LAST SEEN</th>
+                    <th>EXPECTED NEXT</th>
+                    <th>GAP</th>
+                    <th>STATUS</th>
+                  </tr>
+                </thead>
+                <tbody id="alerts-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="kpi-stack">
+            <div class="kpi-card kpi-navy">
+              <div class="kpi-val" id="kpi-rank1">80.2%</div>
+              <div class="kpi-lbl">ACTIVE RE-ID BENCHMARK RANK-1</div>
+            </div>
+            <div class="kpi-card kpi-slate">
+              <div class="kpi-val" id="kpi-latency">— ms</div>
+              <div class="kpi-lbl">AVG LIVE GPU PIPELINE LATENCY</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 6: SETTINGS ==================== -->
+      <section class="view" id="view-settings">
+        <div class="page-header">
+          <div>
+            <h1>Pipeline &amp; Model Settings</h1>
+            <p>Hot-swap GPU Re-ID backbones, tune matching thresholds, and toggle real-time video enhancement.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="card">
+            <h3>Re-ID Backbone Model (Live GPU Hot-Swap)</h3>
+            <p class="muted-xs">Switching reloads weights on CUDA and replays the active sequence cleanly.</p>
+            <div class="model-radio-list" id="settings-model-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>Detection, Tracking &amp; Video Controls</h3>
+            <div class="setting-row">
+              <div>
+                <strong>Real-Time HD Video Enhancement</strong>
+                <div class="muted-xs">De-interlace PAL comb lines + border trim + Lab CLAHE + Unsharp Mask</div>
+              </div>
+              <input type="checkbox" id="set-enhance" checked />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>1-Hop Physical Topology Gating</strong>
+                <div class="muted-xs">Prioritize adjacent physical cameras during BoT-SORT → Global ID resolution</div>
+              </div>
+              <input type="checkbox" id="set-topo" checked />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Strict 1-Hop Mode</strong>
+                <div class="muted-xs">Disallow non-neighbor cross-camera matches completely</div>
+              </div>
+              <input type="checkbox" id="set-strict-topo" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Show Ground-Truth Subject Box (Yellow)</strong>
+                <div class="muted-xs">Overlay SAIVT XML ground truth to visually verify YOLO26l accuracy</div>
+              </div>
+              <input type="checkbox" id="set-gt-box" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <strong>Re-ID Cosine Match Threshold</strong>
+                <span class="mono-xs" id="val-reid-thresh">0.63</span>
+              </div>
+              <input type="range" id="set-reid-thresh" min="0.40" max="0.88" step="0.01" value="0.63" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <strong>YOLO26l Person Confidence</strong>
+                <span class="mono-xs" id="val-yolo-conf">0.35</span>
+              </div>
+              <input type="range" id="set-yolo-conf" min="0.15" max="0.75" step="0.05" value="0.35" />
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- BOTTOM ENTERPRISE TELEMETRY FOOTER -->
+  <footer class="statusbar">
+    <div class="sb-left">
+      <span class="sb-item"><span class="dot"></span>System: Healthy</span>
+      <span class="sb-sep">|</span>
+      <span class="sb-item" id="sb-gpu">GPU: —</span>
+      <span class="sb-sep">|</span>
+      <span class="sb-item" id="sb-vram">VRAM: —</span>
+      <span class="sb-sep">|</span>
+      <span class="sb-item" id="sb-ids">Identities: 0</span>
+      <span class="sb-sep">|</span>
+      <span class="sb-item" id="sb-handoffs">Handoffs: 0</span>
+    </div>
+    <div class="sb-right">
+      <span class="sb-item" id="sb-lat">YOLO: — · Re-ID: — · Enhance: —</span>
+      <span class="sb-sep">|</span>
+      <span class="sb-item sb-fps" id="sb-fps">— FPS</span>
+    </div>
+  </footer>
+
+  <!-- EXPORT TOAST -->
+  <div class="toast" id="toast" style="display:none"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
