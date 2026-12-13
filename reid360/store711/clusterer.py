@@ -8,6 +8,7 @@ import collections
 import glob
 import json
 import os
+import threading
 import time
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
@@ -495,138 +496,185 @@ def _compute_summary(clusters: List[Dict]) -> Dict:
 
 
 class VerifiedGTStore:
-    """Thread-safe human-in-the-loop editor over verified_gt.json."""
+    """Thread-safe, memory-cached human-in-the-loop editor over verified_gt.json."""
 
     def __init__(self, slice_name: str = "slice_30m") -> None:
         self.paths = get_slice_paths(slice_name)
+        self._lock = threading.RLock()
+        self._cache: Optional[Dict] = None
+        self._cache_mtime: float = -1.0
 
     def load(self) -> Optional[Dict]:
-        for key in ("verified_gt_json", "clusters_json"):
-            p = self.paths[key]
-            if os.path.isfile(p):
-                return json.load(open(p, "r", encoding="utf-8"))
-        return None
+        with self._lock:
+            target = self.paths["verified_gt_json"]
+            if not os.path.isfile(target):
+                target = self.paths["clusters_json"]
+            if not os.path.isfile(target):
+                return None
+            mtime = os.path.getmtime(target)
+            if self._cache is not None and mtime == self._cache_mtime:
+                return self._cache
+            with open(target, "r", encoding="utf-8") as f:
+                self._cache = json.load(f)
+            self._cache_mtime = mtime
+            return self._cache
 
     def save(self, data: Dict) -> Dict:
-        data["summary"] = _compute_summary(data.get("clusters", []))
-        data["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
-        tmp = self.paths["verified_gt_json"] + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        os.replace(tmp, self.paths["verified_gt_json"])
-        return data
+        with self._lock:
+            clusters = data.get("clusters", [])
+            valid_ids = {c["cluster_id"] for c in clusters}
+            # Scrub any merged/deleted IDs from every cluster's cached suggestions!
+            for c in clusters:
+                if c.get("suggestions"):
+                    c["suggestions"] = [
+                        sg for sg in c["suggestions"]
+                        if sg.get("cluster_id") in valid_ids and sg.get("cluster_id") != c["cluster_id"]
+                    ]
+            data["summary"] = _compute_summary(clusters)
+            data["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            target = self.paths["verified_gt_json"]
+            tmp = f"{target}.{os.getpid()}.{threading.get_ident()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            # Retry atomic replace briefly in case Windows Defender scans the file
+            last_err = None
+            for attempt in range(8):
+                try:
+                    os.replace(tmp, target)
+                    last_err = None
+                    break
+                except PermissionError as exc:
+                    last_err = exc
+                    time.sleep(0.06 * (attempt + 1))
+            if last_err is not None:
+                # Fallback direct write under lock if replace still blocked
+                with open(target, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2)
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            self._cache = data
+            self._cache_mtime = os.path.getmtime(target)
+            return data
 
     def set_label(self, cluster_id: str, label: str) -> Dict:
-        data = self.load()
-        if not data:
-            raise FileNotFoundError("Clusters not generated yet.")
-        for c in data["clusters"]:
-            if c["cluster_id"] == cluster_id:
-                c["label"] = label
-                break
-        return self.save(data)
+        with self._lock:
+            data = self.load()
+            if not data:
+                raise FileNotFoundError("Clusters not generated yet.")
+            for c in data["clusters"]:
+                if c["cluster_id"] == cluster_id:
+                    c["label"] = label
+                    break
+            return self.save(data)
 
     def merge_clusters(self, target_id: str, source_id: str) -> Dict:
-        if target_id == source_id:
-            raise ValueError("Cannot merge cluster into itself.")
-        data = self.load()
-        if not data:
-            raise FileNotFoundError("Clusters not generated yet.")
-        tgt = next((c for c in data["clusters"] if c["cluster_id"] == target_id), None)
-        src = next((c for c in data["clusters"] if c["cluster_id"] == source_id), None)
-        if not tgt or not src:
-            raise KeyError("Cluster ID not found.")
-        merged_tr = sorted(
-            tgt["tracklets"] + src["tracklets"],
-            key=lambda x: (x["start_sec"], x["cam_id"]),
-        )
-        _rebuild_cluster_fields(tgt, merged_tr)
-        if tgt["label"] == "unverified":
-            tgt["label"] = "shopper"
-        data["clusters"] = [c for c in data["clusters"] if c["cluster_id"] != source_id]
-        return self.save(data)
+        with self._lock:
+            if target_id == source_id:
+                raise ValueError("Cannot merge cluster into itself.")
+            data = self.load()
+            if not data:
+                raise FileNotFoundError("Clusters not generated yet.")
+            tgt = next((c for c in data["clusters"] if c["cluster_id"] == target_id), None)
+            src = next((c for c in data["clusters"] if c["cluster_id"] == source_id), None)
+            if not tgt or not src:
+                missing = target_id if not tgt else source_id
+                raise KeyError(f"Cluster {missing} was already merged or does not exist.")
+            merged_tr = sorted(
+                tgt["tracklets"] + src["tracklets"],
+                key=lambda x: (x["start_sec"], x["cam_id"]),
+            )
+            _rebuild_cluster_fields(tgt, merged_tr)
+            if tgt["label"] == "unverified":
+                tgt["label"] = "shopper"
+            data["clusters"] = [c for c in data["clusters"] if c["cluster_id"] != source_id]
+            return self.save(data)
 
     def split_tracklet(self, cluster_id: str, tracklet_id: str) -> Dict:
-        data = self.load()
-        if not data:
-            raise FileNotFoundError("Clusters not generated yet.")
-        cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
-        if not cl or len(cl["tracklets"]) < 2:
-            raise ValueError("Need at least 2 tracklets to split.")
-        target_tr = next((t for t in cl["tracklets"] if t["tracklet_id"] == tracklet_id), None)
-        if not target_tr:
-            raise KeyError("Tracklet not found.")
-        remaining = [t for t in cl["tracklets"] if t["tracklet_id"] != tracklet_id]
-        _rebuild_cluster_fields(cl, remaining)
+        with self._lock:
+            data = self.load()
+            if not data:
+                raise FileNotFoundError("Clusters not generated yet.")
+            cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
+            if not cl or len(cl["tracklets"]) < 2:
+                raise ValueError("Need at least 2 tracklets to split.")
+            target_tr = next((t for t in cl["tracklets"] if t["tracklet_id"] == tracklet_id), None)
+            if not target_tr:
+                raise KeyError("Tracklet not found.")
+            remaining = [t for t in cl["tracklets"] if t["tracklet_id"] != tracklet_id]
+            _rebuild_cluster_fields(cl, remaining)
 
-        existing_nums = [int(c["cluster_id"].split("-")[1]) for c in data["clusters"] if "-" in c["cluster_id"]]
-        next_num = (max(existing_nums) if existing_nums else 0) + 1
-        new_cl = {
-            "cluster_id": f"P-{next_num:04d}",
-            "label": "unverified",
-            "auto_suggested": "unverified",
-            "suggestions": [],
-            "tracklets": [],
-        }
-        _rebuild_cluster_fields(new_cl, [target_tr])
-        data["clusters"].insert(0, new_cl)
-        return self.save(data)
+            existing_nums = [int(c["cluster_id"].split("-")[1]) for c in data["clusters"] if "-" in c["cluster_id"]]
+            next_num = (max(existing_nums) if existing_nums else 0) + 1
+            new_cl = {
+                "cluster_id": f"P-{next_num:04d}",
+                "label": "unverified",
+                "auto_suggested": "unverified",
+                "suggestions": [],
+                "tracklets": [],
+            }
+            _rebuild_cluster_fields(new_cl, [target_tr])
+            data["clusters"].insert(0, new_cl)
+            return self.save(data)
 
     def remove_crop(self, cluster_id: str, tracklet_id: str, crop_rel: str) -> Dict:
-        data = self.load()
-        if not data:
-            raise FileNotFoundError("Clusters not generated yet.")
-        cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
-        if not cl:
-            raise KeyError("Cluster not found.")
-        tr = next((t for t in cl["tracklets"] if t["tracklet_id"] == tracklet_id), None)
-        if not tr:
-            raise KeyError("Tracklet not found.")
-        crops = [c for c in tr.get("crops", []) if c != crop_rel]
-        if not crops:
-            raise ValueError("Cannot remove the last remaining crop of a tracklet (use Split Out instead).")
-        tr["crops"] = crops
-        if tr.get("best_crop") == crop_rel:
-            tr["best_crop"] = crops[0]
-        _rebuild_cluster_fields(cl, cl["tracklets"])
-        return self.save(data)
+        with self._lock:
+            data = self.load()
+            if not data:
+                raise FileNotFoundError("Clusters not generated yet.")
+            cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
+            if not cl:
+                raise KeyError("Cluster not found.")
+            tr = next((t for t in cl["tracklets"] if t["tracklet_id"] == tracklet_id), None)
+            if not tr:
+                raise KeyError("Tracklet not found.")
+            crops = [c for c in tr.get("crops", []) if c != crop_rel]
+            if not crops:
+                raise ValueError("Cannot remove the last remaining crop of a tracklet (use Split Out instead).")
+            tr["crops"] = crops
+            if tr.get("best_crop") == crop_rel:
+                tr["best_crop"] = crops[0]
+            _rebuild_cluster_fields(cl, cl["tracklets"])
+            return self.save(data)
 
     def merge_many(self, cluster_ids: List[str]) -> Dict:
         """Merge 2+ selected clusters into a single Global Identity."""
-        unique_ids = list(dict.fromkeys(cluster_ids))
-        if len(unique_ids) < 2:
-            raise ValueError("Select at least 2 clusters to merge.")
-        data = self.load()
-        if not data:
-            raise FileNotFoundError("Clusters not generated yet.")
-        by_id = {c["cluster_id"]: c for c in data["clusters"]}
-        found = [by_id[cid] for cid in unique_ids if cid in by_id]
-        if len(found) < 2:
-            raise KeyError("Selected cluster IDs not found.")
-        # Keep the earliest-numbered (or first selected) cluster as the merged anchor
-        found.sort(key=lambda c: c["first_sec"])
-        anchor = found[0]
-        drop_set = {c["cluster_id"] for c in found[1:]}
-        all_tr = []
-        for c in found:
-            all_tr.extend(c["tracklets"])
-        all_tr.sort(key=lambda x: (x["start_sec"], x["cam_id"]))
-        _rebuild_cluster_fields(anchor, all_tr)
-        if anchor["label"] == "unverified":
-            anchor["label"] = "shopper"
-        data["clusters"] = [c for c in data["clusters"] if c["cluster_id"] not in drop_set]
-        saved = self.save(data)
-        return {"merged_id": anchor["cluster_id"], "data": saved}
+        with self._lock:
+            unique_ids = list(dict.fromkeys(cluster_ids))
+            if len(unique_ids) < 2:
+                raise ValueError("Select at least 2 clusters to merge.")
+            data = self.load()
+            if not data:
+                raise FileNotFoundError("Clusters not generated yet.")
+            by_id = {c["cluster_id"]: c for c in data["clusters"]}
+            found = [by_id[cid] for cid in unique_ids if cid in by_id]
+            if len(found) < 2:
+                raise KeyError("Selected cluster IDs were already merged or not found.")
+            found.sort(key=lambda c: c["first_sec"])
+            anchor = found[0]
+            drop_set = {c["cluster_id"] for c in found[1:]}
+            all_tr = []
+            for c in found:
+                all_tr.extend(c["tracklets"])
+            all_tr.sort(key=lambda x: (x["start_sec"], x["cam_id"]))
+            _rebuild_cluster_fields(anchor, all_tr)
+            if anchor["label"] == "unverified":
+                anchor["label"] = "shopper"
+            data["clusters"] = [c for c in data["clusters"] if c["cluster_id"] not in drop_set]
+            saved = self.save(data)
+            return {"merged_id": anchor["cluster_id"], "data": saved}
 
     def label_many(self, cluster_ids: List[str], label: str) -> Dict:
-        id_set = set(cluster_ids)
-        data = self.load()
-        if not data:
-            raise FileNotFoundError("Clusters not generated yet.")
-        for c in data["clusters"]:
-            if c["cluster_id"] in id_set:
-                c["label"] = label
-        return self.save(data)
+        with self._lock:
+            id_set = set(cluster_ids)
+            data = self.load()
+            if not data:
+                raise FileNotFoundError("Clusters not generated yet.")
+            for c in data["clusters"]:
+                if c["cluster_id"] in id_set:
+                    c["label"] = label
+            return self.save(data)
 
     def find_similar(self, cluster_id: str, top_k: int = 8) -> List[Dict]:
         """Compute live mean-centered TransReID-SSL similarity against all other clusters."""

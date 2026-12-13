@@ -482,23 +482,35 @@ def api_clusters():
 
 @app.post("/api/gt/label")
 def api_gt_label(req: LabelRequest):
-    return get_ctrl().gt_store.set_label(req.cluster_id, req.label)
+    try:
+        return get_ctrl().gt_store.set_label(req.cluster_id, req.label)
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/gt/merge")
 def api_gt_merge(req: MergeRequest):
-    return get_ctrl().gt_store.merge_clusters(req.target_id, req.source_id)
+    try:
+        return get_ctrl().gt_store.merge_clusters(req.target_id, req.source_id)
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/gt/merge_many")
 def api_gt_merge_many(req: MergeManyRequest):
-    res = get_ctrl().gt_store.merge_many(req.cluster_ids)
-    return {"merged_id": res["merged_id"], "ready": True, **res["data"]}
+    try:
+        res = get_ctrl().gt_store.merge_many(req.cluster_ids)
+        return {"merged_id": res["merged_id"], "ready": True, **res["data"]}
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/gt/label_many")
 def api_gt_label_many(req: LabelManyRequest):
-    return get_ctrl().gt_store.label_many(req.cluster_ids, req.label)
+    try:
+        return get_ctrl().gt_store.label_many(req.cluster_ids, req.label)
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/api/gt/similar/{cluster_id}")
@@ -508,12 +520,18 @@ def api_gt_similar(cluster_id: str):
 
 @app.post("/api/gt/split")
 def api_gt_split(req: SplitRequest):
-    return get_ctrl().gt_store.split_tracklet(req.cluster_id, req.tracklet_id)
+    try:
+        return get_ctrl().gt_store.split_tracklet(req.cluster_id, req.tracklet_id)
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/gt/remove_crop")
 def api_gt_remove_crop(req: RemoveCropRequest):
-    return get_ctrl().gt_store.remove_crop(req.cluster_id, req.tracklet_id, req.crop_rel)
+    try:
+        return get_ctrl().gt_store.remove_crop(req.cluster_id, req.tracklet_id, req.crop_rel)
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/pipeline/clean_outliers")
