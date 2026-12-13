@@ -185,59 +185,60 @@ class Store711Clusterer:
         topo = load_topology_v4()
         hop_map = _all_pairs_hops(topo.get("adjacency", {}))
 
-        # Full cosine similarity matrix [N, N]
-        sim_mat = np.clip(embs @ embs.T, -1.0, 1.0)
+        # Mean-center + L2-normalize to remove ViT/TransReID narrow-cone anisotropy
+        mu = embs.mean(axis=0, keepdims=True)
+        ec = embs - mu
+        ec = ec / np.maximum(np.linalg.norm(ec, axis=1, keepdims=True), 1e-12)
 
-        # Collect feasible candidate edges (i, j) with topology prior
+        # Full centered cosine similarity matrix [N, N]
+        sim_mat = np.clip(ec @ ec.T, -1.0, 1.0)
+
+        # Collect feasible candidate edges (i, j) with topology prior (NumPy-vectorized prefilter!)
+        min_sim = thresh - 0.04
+        ii, jj = np.where(np.triu(sim_mat, k=1) >= min_sim)
         edges: List[Tuple[float, float, int, int, int]] = []
-        for i in range(n):
+        for i_np, j_np in zip(ii, jj):
+            i, j = int(i_np), int(j_np)
             ti = tracklets[i]
+            tj = tracklets[j]
             ci, s0i, s1i = ti["cam_id"], ti["start_sec"], ti["end_sec"]
-            for j in range(i + 1, n):
-                tj = tracklets[j]
-                cj, s0j, s1j = tj["cam_id"], tj["start_sec"], tj["end_sec"]
-                raw_sim = float(sim_mat[i, j])
-                if raw_sim < thresh - 0.04:
-                    continue
+            cj, s0j, s1j = tj["cam_id"], tj["start_sec"], tj["end_sec"]
+            raw_sim = float(sim_mat[i, j])
 
-                # Hard cannot-link: overlapping time in the exact same camera
-                if ci == cj and _intervals_overlap(s0i, s1i, s0j, s1j, tol=2.5):
-                    continue
+            # Hard cannot-link: overlapping time in the exact same camera
+            if ci == cj and _intervals_overlap(s0i, s1i, s0j, s1j, tol=2.5):
+                continue
 
-                gap = _time_gap(s0i, s1i, s0j, s1j)
-                hop = 0 if ci == cj else hop_map.get((ci, cj), 99)
+            gap = _time_gap(s0i, s1i, s0j, s1j)
+            hop = 0 if ci == cj else hop_map.get((ci, cj), 99)
 
-                if use_topo:
-                    if hop == 0:
-                        # Same-camera re-entry / occlusion recovery
-                        if gap > 240.0:
-                            continue
-                        req = thresh
-                        score = raw_sim + 0.02
-                    elif hop == 1:
-                        # Direct 1-hop physical neighbor (overlapping FOV or direct walkway/stairs)
-                        if gap > 300.0:
-                            continue
-                        req = thresh - 0.035
-                        score = raw_sim + 0.04
-                    elif hop == 2:
-                        # 2-hop (e.g. skipped intermediate cam)
-                        if gap > 420.0:
-                            continue
-                        req = thresh + 0.025
-                        score = raw_sim
-                    else:
-                        # 3+ hops: require high appearance certainty + realistic travel time
-                        if gap < hop * 2.0 or gap > 600.0:
-                            continue
-                        req = thresh + 0.08
-                        score = raw_sim - 0.03
-                else:
+            if use_topo:
+                if hop == 0:
+                    if gap > 240.0:
+                        continue
                     req = thresh
+                    score = raw_sim + 0.02
+                elif hop == 1:
+                    if gap > 300.0:
+                        continue
+                    req = thresh - 0.035
+                    score = raw_sim + 0.04
+                elif hop == 2:
+                    if gap > 420.0:
+                        continue
+                    req = thresh + 0.025
                     score = raw_sim
+                else:
+                    if gap < hop * 2.0 or gap > 600.0:
+                        continue
+                    req = thresh + 0.08
+                    score = raw_sim - 0.03
+            else:
+                req = thresh
+                score = raw_sim
 
-                if raw_sim >= req:
-                    edges.append((score, raw_sim, i, j, hop))
+            if raw_sim >= req:
+                edges.append((score, raw_sim, i, j, hop))
 
         # Sort strongest matches first & merge with safe cluster-level conflict checking
         edges.sort(key=lambda x: -x[0])
@@ -272,7 +273,7 @@ class Store711Clusterer:
                 continue
 
             sub_sims = sim_mat[np.ix_(mi, mj)]
-            if float(np.mean(sub_sims)) < (thresh - 0.09):
+            if float(np.mean(sub_sims)) < (thresh - 0.05):
                 continue
 
             # Merge rj into ri
@@ -294,7 +295,7 @@ class Store711Clusterer:
         for idx, grp in enumerate(raw_groups, start=1):
             grp_sorted = sorted(grp, key=lambda k: (tracklets[k]["start_sec"], tracklets[k]["cam_id"]))
             t_list = [tracklets[k] for k in grp_sorted]
-            proto = np.mean(embs[grp_sorted], axis=0)
+            proto = np.mean(ec[grp_sorted], axis=0)
             proto = proto / max(float(np.linalg.norm(proto)), 1e-12)
             cluster_protos.append(proto)
 
