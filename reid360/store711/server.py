@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
+import subprocess
 import threading
 import time
 from typing import Dict, List, Optional
@@ -22,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .clusterer import Store711Clusterer, VerifiedGTStore
+from .clusterer import Store711Clusterer, VerifiedGTStore, prune_tracklet_outliers
 from .config import (
     DEFAULT_DURATION_SEC,
     DEFAULT_SAMPLE_FPS,
@@ -65,6 +67,16 @@ class MergeRequest(BaseModel):
 class SplitRequest(BaseModel):
     cluster_id: str
     tracklet_id: str
+
+
+class RemoveCropRequest(BaseModel):
+    cluster_id: str
+    tracklet_id: str
+    crop_rel: str
+
+
+class CleanOutliersRequest(BaseModel):
+    min_medoid_sim: float = 0.56
 
 
 class PipelineController:
@@ -472,6 +484,53 @@ def api_gt_merge(req: MergeRequest):
 @app.post("/api/gt/split")
 def api_gt_split(req: SplitRequest):
     return get_ctrl().gt_store.split_tracklet(req.cluster_id, req.tracklet_id)
+
+
+@app.post("/api/gt/remove_crop")
+def api_gt_remove_crop(req: RemoveCropRequest):
+    return get_ctrl().gt_store.remove_crop(req.cluster_id, req.tracklet_id, req.crop_rel)
+
+
+@app.post("/api/pipeline/clean_outliers")
+def api_clean_outliers(req: CleanOutliersRequest):
+    res = prune_tracklet_outliers(
+        slice_name=get_ctrl().slice_name,
+        min_medoid_sim=req.min_medoid_sim,
+    )
+    return {
+        "pruned_crops": res["pruned_crops"],
+        "affected_tracklets": res["affected_tracklets"],
+        "ready": True,
+        **res["data"],
+    }
+
+
+@app.get("/api/scene/{cam_id}")
+def api_scene_frame(cam_id: str, sec: float = Query(default=0.0)):
+    """Extract the full 1280x720 wide-angle CCTV frame at `sec` from the read-only video."""
+    c = get_ctrl()
+    cam = next((x for x in c.cameras if x["cam_id"] == cam_id), None)
+    if not cam:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        raise HTTPException(status_code=500, detail="ffmpeg not found")
+    t = max(0.0, float(sec))
+    cmd = [
+        ff, "-hide_banner", "-loglevel", "error",
+        "-ss", f"{t:.2f}",
+        "-i", cam["video_path"],
+        "-frames:v", "1",
+        "-vf", "scale=1280:720",
+        "-f", "image2pipe",
+        "-vcodec", "mjpeg",
+        "-q:v", "3",
+        "-",
+    ]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=12)
+    if proc.returncode != 0 or len(proc.stdout) < 1000:
+        raise HTTPException(status_code=500, detail="Could not extract scene frame")
+    return Response(content=proc.stdout, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/api/gt/export/json")

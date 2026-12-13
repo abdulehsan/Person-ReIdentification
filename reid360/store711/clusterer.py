@@ -572,6 +572,132 @@ class VerifiedGTStore:
         data["clusters"].insert(0, new_cl)
         return self.save(data)
 
+    def remove_crop(self, cluster_id: str, tracklet_id: str, crop_rel: str) -> Dict:
+        data = self.load()
+        if not data:
+            raise FileNotFoundError("Clusters not generated yet.")
+        cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
+        if not cl:
+            raise KeyError("Cluster not found.")
+        tr = next((t for t in cl["tracklets"] if t["tracklet_id"] == tracklet_id), None)
+        if not tr:
+            raise KeyError("Tracklet not found.")
+        crops = [c for c in tr.get("crops", []) if c != crop_rel]
+        if not crops:
+            raise ValueError("Cannot remove the last remaining crop of a tracklet (use Split Out instead).")
+        tr["crops"] = crops
+        if tr.get("best_crop") == crop_rel:
+            tr["best_crop"] = crops[0]
+        _rebuild_cluster_fields(cl, cl["tracklets"])
+        return self.save(data)
+
+
+def prune_tracklet_outliers(
+    slice_name: str = "slice_30m",
+    min_medoid_sim: float = 0.56,
+) -> Dict:
+    """Detect & strip single-frame BoT-SORT ID-switch outlier crops inside each tracklet.
+
+    Uses fast GPU OSNet AIN-x1.0 (500 FPS, ~25s for all 30-min crops) to compare
+    the crops inside each tracklet against its medoid crop and remove obvious
+    passing-person intruders (e.g., another shopper crossing in front).
+    """
+    paths = get_slice_paths(slice_name)
+    idx_path = os.path.join(paths["embeddings_dir"], "tracklet_index.json")
+    gt_store = VerifiedGTStore(slice_name)
+    gt_data = gt_store.load()
+    if not gt_data:
+        raise FileNotFoundError("No clusters found to clean.")
+
+    crops_root = paths["crops_dir"]
+    # Collect all multi-crop tracklets (>= 3 crops)
+    tr_by_id: Dict[str, Dict] = {}
+    for cl in gt_data.get("clusters", []):
+        for tr in cl.get("tracklets", []):
+            tr_by_id[tr["tracklet_id"]] = tr
+
+    crop_keys: List[Tuple[str, str]] = []
+    imgs: List[np.ndarray] = []
+    for tid, tr in tr_by_id.items():
+        if len(tr.get("crops", [])) < 3:
+            continue
+        for rel in tr["crops"]:
+            abs_p = os.path.join(crops_root, rel.replace("/", os.sep))
+            if os.path.isfile(abs_p):
+                im = cv2.imread(abs_p)
+                if im is not None and im.size > 0:
+                    crop_keys.append((tid, rel))
+                    imgs.append(im)
+
+    if not imgs:
+        return {"pruned_crops": 0, "affected_tracklets": 0, "data": gt_data}
+
+    engine = LiveReIDEngine("osnet_ain_x1_0")
+    all_vecs = []
+    for start in range(0, len(imgs), 64):
+        all_vecs.append(engine.extract_crops(imgs[start : start + 64]))
+    del engine
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    mat = np.concatenate(all_vecs, axis=0)
+    # Mean-center + L2-normalize across all crops for calibrated intra-tracklet similarity
+    mat = mat - mat.mean(axis=0, keepdims=True)
+    mat = mat / np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-12)
+
+    by_tid: Dict[str, List[Tuple[str, np.ndarray]]] = collections.defaultdict(list)
+    for (tid, rel), vec in zip(crop_keys, mat):
+        by_tid[tid].append((rel, vec))
+
+    pruned_crops = 0
+    affected_tracklets = 0
+    pruned_map: Dict[str, List[str]] = {}
+
+    for tid, items in by_tid.items():
+        if len(items) < 3:
+            continue
+        vecs = np.stack([v for _, v in items], axis=0)
+        smat = vecs @ vecs.T
+        # Medoid = crop with highest average similarity to all other crops in this tracklet
+        avg_s = (smat.sum(axis=1) - 1.0) / max(1, len(items) - 1)
+        medoid_i = int(np.argmax(avg_s))
+        medoid_sims = smat[medoid_i]
+        # Prune any crop whose similarity to the medoid is way below normal intra-tracklet agreement
+        keep = [rel for idx, (rel, _) in enumerate(items) if idx == medoid_i or float(medoid_sims[idx]) >= min_medoid_sim]
+        if len(keep) < 2:
+            # Always keep top 2 closest to medoid
+            top2 = np.argsort(-medoid_sims)[:2]
+            keep = [items[i][0] for i in sorted(top2.tolist())]
+        if len(keep) < len(items):
+            pruned_crops += len(items) - len(keep)
+            affected_tracklets += 1
+            pruned_map[tid] = keep
+            tr = tr_by_id[tid]
+            tr["crops"] = keep
+            if tr.get("best_crop") not in keep:
+                tr["best_crop"] = keep[0]
+
+    # Rebuild cluster cover crops & persist to verified_gt.json + tracklet_index.json
+    for cl in gt_data.get("clusters", []):
+        _rebuild_cluster_fields(cl, cl["tracklets"])
+    saved = gt_store.save(gt_data)
+
+    if os.path.isfile(idx_path) and pruned_map:
+        idx_d = json.load(open(idx_path, "r", encoding="utf-8"))
+        for tr in idx_d.get("tracklets", []):
+            if tr["tracklet_id"] in pruned_map:
+                tr["crops"] = pruned_map[tr["tracklet_id"]]
+                if tr.get("best_crop") not in tr["crops"]:
+                    tr["best_crop"] = tr["crops"][0]
+        with open(idx_path, "w", encoding="utf-8") as f:
+            json.dump(idx_d, f, indent=2)
+
+    return {
+        "pruned_crops": pruned_crops,
+        "affected_tracklets": affected_tracklets,
+        "data": saved,
+    }
+
 
 def _rebuild_cluster_fields(cl: Dict, tracklets: List[Dict]) -> None:
     cl["tracklets"] = tracklets

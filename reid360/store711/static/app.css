@@ -205,7 +205,31 @@ body {
 }
 .tr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; }
 .crop-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.crop-strip img { height: 112px; width: auto; border-radius: 6px; border: 1px solid #cbd5e1; background: #0f172a; }
+.crop-strip img { height: 112px; width: auto; border-radius: 6px; border: 1.5px solid #cbd5e1; background: #0f172a; cursor: zoom-in; transition: transform 0.12s ease, border-color 0.12s ease; }
+.crop-strip img:hover { transform: scale(1.04); border-color: var(--blue); }
+
+/* LIGHTBOX */
+.lightbox {
+  position: fixed; inset: 0; background: rgba(11, 18, 32, 0.84);
+  z-index: 120; display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.lb-card {
+  background: var(--surface); border-radius: 12px; width: min(1160px, 95vw);
+  max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.lb-head {
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.lb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.lb-stage {
+  background: #0b1220; flex: 1; min-height: 440px; max-height: 78vh;
+  display: flex; align-items: center; justify-content: center; padding: 14px;
+}
+.lb-stage img {
+  max-width: 100%; max-height: 74vh; object-fit: contain; border-radius: 6px;
+}
 
 .sug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-top: 8px; }
 .sug-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }

@@ -8,6 +8,9 @@ const state = {
   activeTab: "monitor",
   lastPreviewVer: -1,
   lastClusterReloadAt: 0,
+  lbItems: [],
+  lbIdx: 0,
+  lbSceneMode: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -142,6 +145,66 @@ function bindEvents() {
 
   $("ann-filter").addEventListener("change", renderClusterList);
   $("ann-search").addEventListener("input", renderClusterList);
+
+  $("btn-clean-outliers").addEventListener("click", async () => {
+    const btn = $("btn-clean-outliers");
+    btn.disabled = true;
+    btn.textContent = "Cleaning (~25s)...";
+    toast("Running OSNet intra-tracklet medoid filter to strip BoT-SORT ID-switch crops...", 10000);
+    try {
+      const res = await postJSON("/api/pipeline/clean_outliers", { min_medoid_sim: 0.56 });
+      state.clustersData = res;
+      toast(`Cleaned ${res.pruned_crops} outlier ID-switch crops across ${res.affected_tracklets} tracklets!`, 5000);
+      renderAnnotate();
+      renderAnalytics();
+    } catch (e) {
+      toast(`Clean error: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🧹 Clean ID-Switch Crops";
+    }
+  });
+
+  // Lightbox controls + keyboard nav
+  $("lb-close").addEventListener("click", closeLightbox);
+  $("crop-lightbox").addEventListener("click", (e) => {
+    if (e.target.id === "crop-lightbox") closeLightbox();
+  });
+  $("lb-prev").addEventListener("click", () => stepLightbox(-1));
+  $("lb-next").addEventListener("click", () => stepLightbox(1));
+  $("lb-toggle-scene").addEventListener("click", () => {
+    state.lbSceneMode = !state.lbSceneMode;
+    renderLightbox();
+  });
+  $("lb-remove-crop").addEventListener("click", async () => {
+    const item = state.lbItems[state.lbIdx];
+    if (!item) return;
+    try {
+      const res = await postJSON("/api/gt/remove_crop", {
+        cluster_id: item.cluster_id,
+        tracklet_id: item.tracklet_id,
+        crop_rel: item.crop_rel,
+      });
+      state.clustersData = { ready: true, ...res };
+      toast(`Removed outlier crop from ${item.cam_id.toUpperCase()}`);
+      renderAnnotate();
+      // Rebuild lightbox list for same cluster
+      const cl = state.clustersData.clusters.find((x) => x.cluster_id === item.cluster_id);
+      if (cl) {
+        openLightboxForCluster(cl, Math.min(state.lbIdx, Math.max(0, state.lbItems.length - 2)));
+      } else {
+        closeLightbox();
+      }
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    if ($("crop-lightbox").style.display === "none") return;
+    if (e.key === "Escape") closeLightbox();
+    else if (e.key === "ArrowLeft") stepLightbox(-1);
+    else if (e.key === "ArrowRight") stepLightbox(1);
+  });
 }
 
 // ==================== TAB 1: RENDER STATUS ====================
@@ -307,7 +370,13 @@ function renderClusterDetail() {
   }
   state.selectedClusterId = c.cluster_id;
 
-  const trackHtml = c.tracklets.map((tr) => `
+  let cropGlobalIdx = 0;
+  const trackHtml = c.tracklets.map((tr) => {
+    const imgsHtml = (tr.crops || []).map((rel, cIdx) => {
+      const gIdx = cropGlobalIdx++;
+      return `<img src="/api/crop/${rel}" loading="lazy" title="Click to enlarge & inspect full CCTV frame" onclick="openClusterLightbox(${gIdx})" />`;
+    }).join("");
+    return `
     <div class="tracklet-row">
       <div class="tr-head">
         <div>
@@ -318,11 +387,9 @@ function renderClusterDetail() {
         </div>
         ${c.tracklets.length > 1 ? `<button class="btn btn-outline btn-xs" onclick="splitTracklet('${c.cluster_id}','${tr.tracklet_id}')">✂ Split Out</button>` : ""}
       </div>
-      <div class="crop-strip">
-        ${(tr.crops || []).map((rel) => `<img src="/api/crop/${rel}" loading="lazy" />`).join("")}
-      </div>
-    </div>
-  `).join("");
+      <div class="crop-strip">${imgsHtml}</div>
+    </div>`;
+  }).join("");
 
   const sugHtml = (c.suggestions || []).length
     ? c.suggestions.map((sg) => `
@@ -385,6 +452,66 @@ window.splitTracklet = async (clusterId, trackletId) => {
   renderAnnotate();
   renderAnalytics();
 };
+
+function openLightboxForCluster(c, startIdx) {
+  const items = [];
+  for (const tr of c.tracklets || []) {
+    const crops = tr.crops || [];
+    const n = Math.max(1, crops.length);
+    crops.forEach((rel, i) => {
+      const frac = n === 1 ? 0.5 : i / (n - 1);
+      const approxSec = tr.start_sec + frac * Math.max(0, tr.end_sec - tr.start_sec);
+      items.push({
+        cluster_id: c.cluster_id,
+        tracklet_id: tr.tracklet_id,
+        cam_id: tr.cam_id,
+        cam_short: tr.cam_short,
+        floor: tr.floor,
+        crop_rel: rel,
+        crop_pos: `${i + 1}/${n}`,
+        start_clock: tr.start_clock,
+        end_clock: tr.end_clock,
+        approx_sec: approxSec,
+      });
+    });
+  }
+  if (!items.length) return;
+  state.lbItems = items;
+  state.lbIdx = Math.max(0, Math.min(items.length - 1, startIdx));
+  state.lbSceneMode = false;
+  $("crop-lightbox").style.display = "flex";
+  renderLightbox();
+}
+
+window.openClusterLightbox = (globalIdx) => {
+  const c = (state.clustersData?.clusters || []).find((x) => x.cluster_id === state.selectedClusterId);
+  if (c) openLightboxForCluster(c, globalIdx);
+};
+
+function stepLightbox(delta) {
+  if (!state.lbItems.length) return;
+  state.lbIdx = (state.lbIdx + delta + state.lbItems.length) % state.lbItems.length;
+  renderLightbox();
+}
+
+function closeLightbox() {
+  $("crop-lightbox").style.display = "none";
+}
+
+function renderLightbox() {
+  const item = state.lbItems[state.lbIdx];
+  if (!item) return;
+  $("lb-title").textContent = `${item.cluster_id} · ${item.cam_id.toUpperCase()} (${item.cam_short}) · Crop ${item.crop_pos}  [${state.lbIdx + 1} / ${state.lbItems.length}]`;
+  $("lb-sub").textContent = `${item.floor === 1 ? "First Floor" : "Ground Floor"} · Tracklet ${item.tracklet_id} · ${item.start_clock} → ${item.end_clock} (Use ← / → keys)`;
+  const btn = $("lb-toggle-scene");
+  if (state.lbSceneMode) {
+    btn.textContent = "🧍 Back to Person Crop";
+    $("lb-img").src = `/api/scene/${item.cam_id}?sec=${item.approx_sec.toFixed(2)}`;
+  } else {
+    btn.textContent = "🎥 View Full CCTV Scene";
+    $("lb-img").src = `/api/crop/${item.crop_rel}`;
+  }
+}
 
 // ==================== TAB 3: 2-FLOOR STORE JOURNEYS ====================
 function renderAnalytics() {

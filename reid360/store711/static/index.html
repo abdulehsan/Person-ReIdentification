@@ -133,6 +133,7 @@
             <label class="chk-inline"><input type="checkbox" id="recluster-topo" checked /> Topo</label>
             <button id="btn-recluster" class="btn btn-outline btn-xs">Re-Cluster</button>
           </div>
+          <button id="btn-clean-outliers" class="btn btn-outline btn-xs" title="Auto-remove single-frame BoT-SORT ID-switch crops">🧹 Clean ID-Switch Crops</button>
           <a href="/api/gt/export/json" class="btn btn-navy btn-xs" download>⬇ Export Verified GT JSON</a>
         </div>
       </div>
@@ -184,6 +185,29 @@
   </main>
 
   <div class="toast" id="toast" style="display:none"></div>
+
+  <!-- FULL-SIZE CROP & FULL-SCENE LIGHTBOX -->
+  <div class="lightbox" id="crop-lightbox" style="display:none">
+    <div class="lb-card">
+      <div class="lb-head">
+        <div>
+          <strong id="lb-title">Crop Preview</strong>
+          <div class="muted-xs" id="lb-sub">Click ← / → keys to browse crops</div>
+        </div>
+        <div class="lb-actions">
+          <button class="btn btn-outline btn-xs" id="lb-prev">← Prev</button>
+          <button class="btn btn-outline btn-xs" id="lb-next">Next →</button>
+          <button class="btn btn-navy btn-xs" id="lb-toggle-scene">🎥 View Full CCTV Scene</button>
+          <button class="btn btn-danger btn-xs" id="lb-remove-crop">🗑 Remove Outlier Crop</button>
+          <button class="btn btn-outline btn-xs" id="lb-close">✕ Close (Esc)</button>
+        </div>
+      </div>
+      <div class="lb-stage">
+        <img id="lb-img" alt="Zoomed inspection view" />
+      </div>
+    </div>
+  </div>
+
   <script src="/static/app.js"></script>
 </body>
 </html>
