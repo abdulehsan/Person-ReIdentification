@@ -29,30 +29,32 @@ body {
 }
 
 .topbar {
-  height: 58px;
+  min-height: 54px;
   background: var(--navy);
   color: #f8fafc;
-  padding: 0 20px;
+  padding: 6px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
   flex-shrink: 0;
 }
-.brand { display: flex; align-items: center; gap: 11px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand-mark {
-  width: 34px; height: 34px; border-radius: 7px;
-  background: #2563eb; color: #fff;
+  width: 32px; height: 32px; border-radius: 7px;
+  background: #2563eb; color: #fff; flex-shrink: 0;
   display: grid; place-items: center; font-weight: 900; font-size: 13px;
 }
-.brand-title { font-size: 14.5px; font-weight: 800; }
-.brand-sub { font-size: 11px; color: #94a3b8; }
+.brand-title { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.brand-sub { font-size: 10.5px; color: #94a3b8; white-space: nowrap; }
+@media (max-width: 1400px) { .brand-sub { display: none; } }
 
-.tb-tabs { display: flex; gap: 6px; background: rgba(255,255,255,0.06); padding: 4px; border-radius: 8px; }
+.tb-tabs { display: flex; gap: 4px; background: rgba(255,255,255,0.06); padding: 3px; border-radius: 8px; flex-wrap: wrap; }
 .tab-btn {
   border: none; background: transparent; color: #cbd5e1;
-  padding: 7px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 11px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
 }
 .tab-btn:hover { background: rgba(255,255,255,0.09); color: #fff; }
 .tab-btn.active { background: #ffffff; color: var(--navy); }
@@ -73,6 +75,8 @@ body {
   border-radius: 10px;
   padding: 14px 16px;
   box-shadow: 0 1px 3px rgba(15,23,42,0.04);
+  min-width: 0;
+  overflow: hidden;
 }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .card-head h2 { font-size: 16px; font-weight: 800; }
@@ -105,7 +109,8 @@ body {
 .pill-red { background: var(--red-bg); color: var(--red); }
 
 /* TAB 1: MONITOR */
-.mon-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 16px; align-items: start; }
+.mon-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1080px) { .mon-top { grid-template-columns: 1fr; } }
 .preview-box {
   background: #0b1220; border-radius: 8px; overflow: hidden;
   aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center;
@@ -133,18 +138,18 @@ body {
 .progress-track { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
 .progress-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #059669); transition: width 0.3s ease; }
 
-.kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.mini-kpi { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.mini-kpi { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-width: 0; }
 .mk-lbl { font-size: 10px; font-weight: 800; color: var(--muted); letter-spacing: 0.04em; }
 .mk-val { font-size: 20px; font-weight: 800; margin-top: 2px; }
 .mk-green { color: var(--green); }
 .mk-blue { color: var(--blue); }
 
-.mon-right { display: flex; flex-direction: column; gap: 14px; }
-.cam-matrix { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.mon-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cam-matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(114px, 1fr)); gap: 7px; }
 .cm-cell {
   border: 1.5px solid var(--border); border-radius: 7px; padding: 7px 8px;
-  background: var(--surface-2); font-size: 11px;
+  background: var(--surface-2); font-size: 11px; min-width: 0; overflow: hidden;
 }
 .cm-cell.running { border-color: var(--blue); background: var(--blue-bg); }
 .cm-cell.done { border-color: #6ee7b7; background: var(--green-bg); }
