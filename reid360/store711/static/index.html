@@ -141,6 +141,18 @@
       <div class="ann-body">
         <aside class="card ann-list-col">
           <input id="ann-search" class="search-input" type="text" placeholder="Search P-0001 or cam (e.g. c02)..." />
+          <div class="bulk-bar" id="bulk-bar" style="display:none">
+            <div class="bulk-top">
+              <strong id="bulk-count">0 selected</strong>
+              <button class="btn btn-outline btn-xs" id="btn-bulk-clear">Clear</button>
+            </div>
+            <div class="bulk-actions">
+              <button class="btn btn-navy btn-xs" id="btn-bulk-merge">🔗 Merge Selected into 1</button>
+              <button class="btn btn-green btn-xs" id="btn-bulk-shopper">✓ Shopper</button>
+              <button class="btn btn-amber btn-xs" id="btn-bulk-staff">👔 Staff</button>
+              <button class="btn btn-danger btn-xs" id="btn-bulk-noise">✕ Noise</button>
+            </div>
+          </div>
           <div class="cluster-list" id="cluster-list"></div>
         </aside>
 

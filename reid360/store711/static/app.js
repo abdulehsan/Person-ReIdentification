@@ -5,6 +5,7 @@ const state = {
   status: null,
   clustersData: null,
   selectedClusterId: null,
+  checkedIds: new Set(),
   activeTab: "monitor",
   lastPreviewVer: -1,
   lastClusterReloadAt: 0,
@@ -145,6 +146,31 @@ function bindEvents() {
 
   $("ann-filter").addEventListener("change", renderClusterList);
   $("ann-search").addEventListener("input", renderClusterList);
+
+  $("btn-bulk-clear").addEventListener("click", () => {
+    state.checkedIds.clear();
+    renderBulkBar();
+    renderClusterList();
+  });
+  $("btn-bulk-merge").addEventListener("click", async () => {
+    const ids = Array.from(state.checkedIds);
+    if (ids.length < 2) return toast("Check at least 2 IDs to merge!");
+    try {
+      const res = await postJSON("/api/gt/merge_many", { cluster_ids: ids });
+      state.clustersData = res;
+      state.checkedIds.clear();
+      state.selectedClusterId = res.merged_id;
+      toast(`Merged ${ids.length} identities into ${res.merged_id}!`, 4500);
+      renderBulkBar();
+      renderAnnotate();
+      renderAnalytics();
+    } catch (e) {
+      toast(`Merge error: ${e.message}`);
+    }
+  });
+  $("btn-bulk-shopper").addEventListener("click", () => bulkLabel("shopper"));
+  $("btn-bulk-staff").addEventListener("click", () => bulkLabel("staff"));
+  $("btn-bulk-noise").addEventListener("click", () => bulkLabel("noise"));
 
   $("btn-clean-outliers").addEventListener("click", async () => {
     const btn = $("btn-clean-outliers");
@@ -331,15 +357,39 @@ function getFilteredClusters() {
   });
 }
 
+function renderBulkBar() {
+  const bar = $("bulk-bar");
+  const n = state.checkedIds.size;
+  bar.style.display = n > 0 ? "flex" : "none";
+  $("bulk-count").textContent = `${n} selected`;
+  $("btn-bulk-merge").textContent = `🔗 Merge Selected (${n}) into 1`;
+  $("btn-bulk-merge").disabled = n < 2;
+}
+
+async function bulkLabel(label) {
+  const ids = Array.from(state.checkedIds);
+  if (!ids.length) return;
+  const res = await postJSON("/api/gt/label_many", { cluster_ids: ids, label });
+  state.clustersData = { ready: true, ...res };
+  state.checkedIds.clear();
+  toast(`Marked ${ids.length} IDs as ${label.toUpperCase()}`);
+  renderBulkBar();
+  renderAnnotate();
+  renderAnalytics();
+}
+
 function renderClusterList() {
   const list = $("cluster-list");
   const items = getFilteredClusters();
   list.innerHTML = "";
+  renderBulkBar();
   for (const c of items) {
+    const isChk = state.checkedIds.has(c.cluster_id);
     const div = document.createElement("div");
-    div.className = `cl-item${c.cluster_id === state.selectedClusterId ? " selected" : ""}`;
+    div.className = `cl-item${c.cluster_id === state.selectedClusterId ? " selected" : ""}${isChk ? " checked" : ""}`;
     const lblCls = c.label === "shopper" ? "pill-green" : c.label === "staff" ? "pill-amber" : (c.label === "mannequin" || c.label === "noise") ? "pill-red" : "pill-slate";
     div.innerHTML = `
+      <input type="checkbox" class="cl-chk" ${isChk ? "checked" : ""} title="Select for bulk merge / label" />
       <img src="/api/crop/${c.cover_crop}" alt="${c.cluster_id}" loading="lazy" />
       <div class="cl-meta">
         <div class="cl-head">
@@ -350,6 +400,14 @@ function renderClusterList() {
         <div class="muted-xs">${c.first_clock}–${c.last_clock} · ${c.num_tracklets} tracks</div>
       </div>
     `;
+    const chk = div.querySelector(".cl-chk");
+    chk.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (chk.checked) state.checkedIds.add(c.cluster_id);
+      else state.checkedIds.delete(c.cluster_id);
+      div.classList.toggle("checked", chk.checked);
+      renderBulkBar();
+    });
     div.addEventListener("click", () => {
       state.selectedClusterId = c.cluster_id;
       renderClusterList();
@@ -424,10 +482,38 @@ function renderClusterDetail() {
     <h3 style="font-size:13px;margin-bottom:8px">Camera Tracklets (${c.tracklets.length})</h3>
     ${trackHtml}
 
-    <h3 style="font-size:13px;margin:14px 0 6px">AI-Suggested Merges (Same Person Split Across Cameras?)</h3>
-    <div class="sug-grid">${sugHtml}</div>
+    <h3 style="font-size:13px;margin:14px 0 6px">Merge with Another Identity</h3>
+    <div class="manual-merge-row">
+      <span class="muted-xs">Manual merge into <strong>${c.cluster_id}</strong>:</span>
+      <input id="manual-merge-id" type="text" placeholder="e.g. P-2406" />
+      <button class="btn btn-navy btn-xs" onclick="manualMergeCurrent('${c.cluster_id}')">🔗 Merge ID</button>
+      <button class="btn btn-outline btn-xs" onclick="loadLiveSimilar('${c.cluster_id}')">🔍 Find Similar IDs (TransReID)</button>
+    </div>
+    <div class="sug-grid" id="live-sug-grid">${sugHtml}</div>
   `;
 }
+
+window.manualMergeCurrent = async (targetId) => {
+  const raw = ($("manual-merge-id")?.value || "").trim().toUpperCase();
+  if (!raw) return toast("Enter an ID like P-2406");
+  const srcId = raw.startsWith("P-") ? raw : `P-${raw.padStart(4, "0")}`;
+  try {
+    await window.mergeInto(targetId, srcId);
+  } catch (e) {
+    toast(`Could not merge ${srcId}: ${e.message}`);
+  }
+};
+
+window.loadLiveSimilar = async (clusterId) => {
+  toast(`Searching TransReID-SSL matches for ${clusterId}...`, 2000);
+  const res = await (await fetch(`/api/gt/similar/${clusterId}`)).json();
+  const c = (state.clustersData?.clusters || []).find((x) => x.cluster_id === clusterId);
+  if (c) {
+    c.suggestions = res.suggestions || [];
+    renderClusterDetail();
+    toast(`Found ${c.suggestions.length} nearest matches for ${clusterId}!`);
+  }
+};
 
 window.setClusterLabel = async (clusterId, label) => {
   const res = await postJSON("/api/gt/label", { cluster_id: clusterId, label });

@@ -591,6 +591,97 @@ class VerifiedGTStore:
         _rebuild_cluster_fields(cl, cl["tracklets"])
         return self.save(data)
 
+    def merge_many(self, cluster_ids: List[str]) -> Dict:
+        """Merge 2+ selected clusters into a single Global Identity."""
+        unique_ids = list(dict.fromkeys(cluster_ids))
+        if len(unique_ids) < 2:
+            raise ValueError("Select at least 2 clusters to merge.")
+        data = self.load()
+        if not data:
+            raise FileNotFoundError("Clusters not generated yet.")
+        by_id = {c["cluster_id"]: c for c in data["clusters"]}
+        found = [by_id[cid] for cid in unique_ids if cid in by_id]
+        if len(found) < 2:
+            raise KeyError("Selected cluster IDs not found.")
+        # Keep the earliest-numbered (or first selected) cluster as the merged anchor
+        found.sort(key=lambda c: c["first_sec"])
+        anchor = found[0]
+        drop_set = {c["cluster_id"] for c in found[1:]}
+        all_tr = []
+        for c in found:
+            all_tr.extend(c["tracklets"])
+        all_tr.sort(key=lambda x: (x["start_sec"], x["cam_id"]))
+        _rebuild_cluster_fields(anchor, all_tr)
+        if anchor["label"] == "unverified":
+            anchor["label"] = "shopper"
+        data["clusters"] = [c for c in data["clusters"] if c["cluster_id"] not in drop_set]
+        saved = self.save(data)
+        return {"merged_id": anchor["cluster_id"], "data": saved}
+
+    def label_many(self, cluster_ids: List[str], label: str) -> Dict:
+        id_set = set(cluster_ids)
+        data = self.load()
+        if not data:
+            raise FileNotFoundError("Clusters not generated yet.")
+        for c in data["clusters"]:
+            if c["cluster_id"] in id_set:
+                c["label"] = label
+        return self.save(data)
+
+    def find_similar(self, cluster_id: str, top_k: int = 8) -> List[Dict]:
+        """Compute live mean-centered TransReID-SSL similarity against all other clusters."""
+        data = self.load()
+        if not data:
+            return []
+        emb_path = os.path.join(self.paths["embeddings_dir"], "tracklet_embeddings.npy")
+        idx_path = os.path.join(self.paths["embeddings_dir"], "tracklet_index.json")
+        if not (os.path.isfile(emb_path) and os.path.isfile(idx_path)):
+            return []
+        embs = np.load(emb_path).astype(np.float32)
+        idx_d = json.load(open(idx_path, "r", encoding="utf-8"))
+        tid_to_row = {t["tracklet_id"]: i for i, t in enumerate(idx_d.get("tracklets", []))}
+
+        # Mean-center embeddings identically to Stage 3
+        ec = embs - embs.mean(axis=0, keepdims=True)
+        ec = ec / np.maximum(np.linalg.norm(ec, axis=1, keepdims=True), 1e-12)
+
+        def _proto(cl: Dict) -> Optional[np.ndarray]:
+            rows = [tid_to_row[t["tracklet_id"]] for t in cl.get("tracklets", []) if t["tracklet_id"] in tid_to_row]
+            if not rows:
+                return None
+            p = np.mean(ec[rows], axis=0)
+            return p / max(float(np.linalg.norm(p)), 1e-12)
+
+        target_cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
+        if not target_cl:
+            return []
+        tp = _proto(target_cl)
+        if tp is None:
+            return []
+
+        scored = []
+        for c in data["clusters"]:
+            if c["cluster_id"] == cluster_id:
+                continue
+            cp = _proto(c)
+            if cp is None:
+                continue
+            sim = float(np.dot(tp, cp))
+            scored.append((sim, c))
+        scored.sort(key=lambda x: -x[0])
+        out = []
+        for sim, c in scored[:top_k]:
+            out.append(
+                {
+                    "cluster_id": c["cluster_id"],
+                    "similarity": round(sim * 100.0, 1),
+                    "cover_crop": c["cover_crop"],
+                    "camera_path": c["camera_path"][:5],
+                    "first_clock": c["first_clock"],
+                }
+            )
+        return out
+
 
 def prune_tracklet_outliers(
     slice_name: str = "slice_30m",

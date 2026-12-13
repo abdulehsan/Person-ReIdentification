@@ -190,6 +190,21 @@ body {
 }
 .cl-item:hover { border-color: var(--blue); }
 .cl-item.selected { border-color: var(--blue); background: var(--blue-bg); }
+.cl-item.checked { border-color: #059669; background: #ecfdf5; }
+.cl-chk { width: 16px; height: 16px; accent-color: var(--navy); cursor: pointer; flex-shrink: 0; }
+.bulk-bar {
+  background: var(--blue-bg); border: 1.5px solid #93c5fd; border-radius: 8px;
+  padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px;
+}
+.bulk-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--blue); }
+.bulk-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.manual-merge-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; padding: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+}
+.manual-merge-row input {
+  padding: 5px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; width: 140px;
+}
 .cl-item img { width: 42px; height: 58px; object-fit: cover; border-radius: 5px; background: #0f172a; flex-shrink: 0; }
 .cl-meta { flex: 1; min-width: 0; }
 .cl-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 800; }

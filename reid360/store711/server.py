@@ -64,6 +64,15 @@ class MergeRequest(BaseModel):
     source_id: str
 
 
+class MergeManyRequest(BaseModel):
+    cluster_ids: List[str]
+
+
+class LabelManyRequest(BaseModel):
+    cluster_ids: List[str]
+    label: str
+
+
 class SplitRequest(BaseModel):
     cluster_id: str
     tracklet_id: str
@@ -479,6 +488,22 @@ def api_gt_label(req: LabelRequest):
 @app.post("/api/gt/merge")
 def api_gt_merge(req: MergeRequest):
     return get_ctrl().gt_store.merge_clusters(req.target_id, req.source_id)
+
+
+@app.post("/api/gt/merge_many")
+def api_gt_merge_many(req: MergeManyRequest):
+    res = get_ctrl().gt_store.merge_many(req.cluster_ids)
+    return {"merged_id": res["merged_id"], "ready": True, **res["data"]}
+
+
+@app.post("/api/gt/label_many")
+def api_gt_label_many(req: LabelManyRequest):
+    return get_ctrl().gt_store.label_many(req.cluster_ids, req.label)
+
+
+@app.get("/api/gt/similar/{cluster_id}")
+def api_gt_similar(cluster_id: str):
+    return {"cluster_id": cluster_id, "suggestions": get_ctrl().gt_store.find_similar(cluster_id, top_k=8)}
 
 
 @app.post("/api/gt/split")
