@@ -226,10 +226,22 @@ function bindEvents() {
     }
   });
   window.addEventListener("keydown", (e) => {
+    if ($("journey-modal").style.display !== "none" && e.key === "Escape") {
+      closeJourneyModal();
+      return;
+    }
     if ($("crop-lightbox").style.display === "none") return;
     if (e.key === "Escape") closeLightbox();
     else if (e.key === "ArrowLeft") stepLightbox(-1);
     else if (e.key === "ArrowRight") stepLightbox(1);
+  });
+
+  $("jm-close").addEventListener("click", closeJourneyModal);
+  $("journey-modal").addEventListener("click", (e) => {
+    if (e.target.id === "journey-modal") closeJourneyModal();
+  });
+  $("jm-rerender").addEventListener("click", () => {
+    if (state.journeyClusterId) playJourneyVideo(state.journeyClusterId);
   });
 }
 
@@ -472,6 +484,7 @@ function renderClusterDetail() {
         <div class="muted">Path: <strong>${c.camera_path.join(" → ")}</strong> · Window: ${c.first_clock} – ${c.last_clock}</div>
       </div>
       <div class="label-actions">
+        <button class="btn btn-navy btn-xs" onclick="playJourneyVideo('${c.cluster_id}')">🎬 Play Journey Video</button>
         <button class="btn btn-green btn-xs" onclick="setClusterLabel('${c.cluster_id}','shopper')">✓ Confirm Shopper</button>
         <button class="btn btn-amber btn-xs" onclick="setClusterLabel('${c.cluster_id}','staff')">👔 Staff</button>
         <button class="btn btn-outline btn-xs" onclick="setClusterLabel('${c.cluster_id}','mannequin')">🗿 Mannequin</button>
@@ -584,6 +597,43 @@ function closeLightbox() {
   $("crop-lightbox").style.display = "none";
 }
 
+window.playJourneyVideo = async (clusterId) => {
+  state.journeyClusterId = clusterId;
+  const cl = (state.clustersData?.clusters || []).find((x) => x.cluster_id === clusterId);
+  $("journey-modal").style.display = "flex";
+  $("jm-title").textContent = `${clusterId} — Real CCTV Journey Timeline (${cl ? cl.unique_cameras.length + " Cameras" : ""})`;
+  $("jm-sub").textContent = cl ? `Path: ${cl.camera_path.join(" → ")} · ${cl.first_clock} – ${cl.last_clock}` : "Rendering...";
+  const vid = $("jm-video");
+  const load = $("jm-loading");
+  const dl = $("jm-download");
+  vid.pause();
+  vid.style.display = "none";
+  dl.style.display = "none";
+  load.style.display = "block";
+  load.innerHTML = `<div style="font-size:24px;margin-bottom:8px">🎬</div>Cutting & stitching real 711 CCTV footage for <strong>${clusterId}</strong> with camera transitions... (usually 5–12s)`;
+
+  try {
+    const maxSec = Number($("jm-seg-cap").value);
+    const res = await postJSON(`/api/journey/render/${clusterId}`, { max_seg_sec: maxSec, fps: 10 });
+    load.style.display = "none";
+    vid.src = res.video_url;
+    vid.style.display = "block";
+    vid.play().catch(() => {});
+    dl.href = res.video_url;
+    dl.download = res.filename;
+    dl.style.display = "inline-flex";
+    $("jm-sub").textContent = `${res.segments} camera segments · ${res.duration_sec}s video · rendered in ${res.render_sec}s`;
+  } catch (err) {
+    load.innerHTML = `<div style="color:#f87171">Render error: ${err.message}</div>`;
+  }
+};
+
+function closeJourneyModal() {
+  const vid = $("jm-video");
+  if (vid) vid.pause();
+  $("journey-modal").style.display = "none";
+}
+
 function renderLightbox() {
   const item = state.lbItems[state.lbIdx];
   if (!item) return;
@@ -612,7 +662,7 @@ function renderAnalytics() {
 
   const selCluster = (d?.clusters || []).find((c) => c.cluster_id === state.selectedClusterId) || multi[0] || null;
   if (selCluster) {
-    $("ana-journey-sub").textContent = `Showing ${selCluster.cluster_id} (${selCluster.first_clock}–${selCluster.last_clock}): ${selCluster.camera_path.join(" → ")}`;
+    $("ana-journey-sub").innerHTML = `Showing <strong>${selCluster.cluster_id}</strong> (${selCluster.first_clock}–${selCluster.last_clock}): ${selCluster.camera_path.join(" → ")} <button class="btn btn-navy btn-xs" style="margin-left:8px" onclick="playJourneyVideo('${selCluster.cluster_id}')">🎬 Play Real CCTV Video</button>`;
   }
 
   drawStoreSVG($("ana-svg-gf"), 0, selCluster, s?.per_camera_tracklets || {});

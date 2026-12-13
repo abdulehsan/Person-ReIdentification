@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .clusterer import Store711Clusterer, VerifiedGTStore, prune_tracklet_outliers
+from .journey_video import render_journey_video
 from .config import (
     DEFAULT_DURATION_SEC,
     DEFAULT_SAMPLE_FPS,
@@ -86,6 +87,11 @@ class RemoveCropRequest(BaseModel):
 
 class CleanOutliersRequest(BaseModel):
     min_medoid_sim: float = 0.56
+
+
+class JourneyRenderRequest(BaseModel):
+    max_seg_sec: float = 6.0
+    fps: int = 10
 
 
 class PipelineController:
@@ -582,6 +588,37 @@ def api_export_json():
     if not os.path.isfile(p):
         raise HTTPException(status_code=404, detail="Verified GT not ready yet")
     return FileResponse(p, media_type="application/json", filename="711_store_30m_verified_gt.json")
+
+
+@app.post("/api/journey/render/{cluster_id}")
+def api_render_journey(cluster_id: str, req: JourneyRenderRequest):
+    c = get_ctrl()
+    gt = c.gt_store.load()
+    if not gt:
+        raise HTTPException(status_code=404, detail="No clusters loaded.")
+    cl = next((x for x in gt.get("clusters", []) if x["cluster_id"] == cluster_id), None)
+    if not cl:
+        raise HTTPException(status_code=404, detail=f"Cluster {cluster_id} not found.")
+    try:
+        return render_journey_video(
+            cluster=cl,
+            cameras_meta=c.cameras,
+            slice_name=c.slice_name,
+            max_seg_sec=req.max_seg_sec,
+            out_fps=max(6, min(15, int(req.fps))),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/journey/video/{filename}")
+def api_serve_journey_video(filename: str):
+    c = get_ctrl()
+    safe = os.path.basename(filename)
+    p = os.path.join(c.paths["base"], "journeys", safe)
+    if not os.path.isfile(p):
+        raise HTTPException(status_code=404, detail="Journey video not found")
+    return FileResponse(p, media_type="video/mp4", filename=safe)
 
 
 @app.websocket("/ws/status")
