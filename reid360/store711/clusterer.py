@@ -232,31 +232,50 @@ class Store711Clusterer:
         self,
         reid_threshold: Optional[float] = None,
         topology_gating: Optional[bool] = None,
+        locked_clusters: Optional[List[Dict]] = None,
     ) -> Dict:
-        """Cluster tracklets into Global Identities using Rev 4.0 2-Floor Store Topology."""
+        """Cluster tracklets into Global Identities using Rev 5.0 2-Floor Store Topology.
+
+        If `locked_clusters` is provided (e.g. human-confirmed shoppers/staff/mannequins),
+        those clusters and their tracklets are preserved untouched and ONLY the remaining
+        unverified tracklets are re-clustered.
+        """
         thresh = self.reid_threshold if reid_threshold is None else float(reid_threshold)
         use_topo = self.topology_gating if topology_gating is None else bool(topology_gating)
 
         emb_path = os.path.join(self.paths["embeddings_dir"], "tracklet_embeddings.npy")
         idx_path = os.path.join(self.paths["embeddings_dir"], "tracklet_index.json")
         if not (os.path.isfile(emb_path) and os.path.isfile(idx_path)):
-            tracklets, embs = self.run_stage2_embeddings()
+            all_tracklets, all_embs = self.run_stage2_embeddings()
         else:
-            embs = np.load(emb_path).astype(np.float32)
+            all_embs = np.load(emb_path).astype(np.float32)
             idx_data = json.load(open(idx_path, "r", encoding="utf-8"))
-            tracklets = idx_data["tracklets"]
+            all_tracklets = idx_data["tracklets"]
+
+        locked = list(locked_clusters or [])
+        locked_tids: Set[str] = {
+            tr["tracklet_id"] for cl in locked for tr in cl.get("tracklets", [])
+        }
+        if locked_tids:
+            keep_rows = [i for i, t in enumerate(all_tracklets) if t["tracklet_id"] not in locked_tids]
+            tracklets = [all_tracklets[i] for i in keep_rows]
+            embs = all_embs[keep_rows] if keep_rows else np.zeros((0, all_embs.shape[1]), dtype=np.float32)
+        else:
+            tracklets = all_tracklets
+            embs = all_embs
 
         n = len(tracklets)
         topo = load_topology_v4()
         hop_map = _all_pairs_hops(topo.get("adjacency", {}))
 
-        # Mean-center + L2-normalize to remove ViT/TransReID narrow-cone anisotropy
-        mu = embs.mean(axis=0, keepdims=True)
-        ec = embs - mu
-        ec = ec / np.maximum(np.linalg.norm(ec, axis=1, keepdims=True), 1e-12)
+        # Mean-center + L2-normalize using global dataset mean (consistent even when locking clusters)
+        mu = all_embs.mean(axis=0, keepdims=True)
+        ec = embs - mu if n > 0 else embs
+        if n > 0:
+            ec = ec / np.maximum(np.linalg.norm(ec, axis=1, keepdims=True), 1e-12)
 
         # Full centered cosine similarity matrix [N, N]
-        sim_mat = np.clip(ec @ ec.T, -1.0, 1.0)
+        sim_mat = np.clip(ec @ ec.T, -1.0, 1.0) if n > 0 else np.zeros((0, 0), dtype=np.float32)
 
         # Collect feasible candidate edges (i, j) with strict physics + topology gating
         min_sim = thresh - 0.03
@@ -366,9 +385,26 @@ class Store711Clusterer:
             )
         )
 
+        # Reserve existing IDs of locked clusters so newly clustered IDs never collide!
+        used_nums = {
+            int(c["cluster_id"].split("-")[1])
+            for c in locked
+            if "-" in c.get("cluster_id", "") and c["cluster_id"].split("-")[1].isdigit()
+        }
+        next_id_num = 1
+
+        def _alloc_cid() -> str:
+            nonlocal next_id_num
+            while next_id_num in used_nums:
+                next_id_num += 1
+            cid_str = f"P-{next_id_num:04d}"
+            used_nums.add(next_id_num)
+            next_id_num += 1
+            return cid_str
+
         clusters = []
         cluster_protos = []
-        for idx, grp in enumerate(raw_groups, start=1):
+        for grp in raw_groups:
             grp_sorted = sorted(grp, key=lambda k: (tracklets[k]["start_sec"], tracklets[k]["cam_id"]))
             t_list = [tracklets[k] for k in grp_sorted]
             proto = np.mean(ec[grp_sorted], axis=0)
@@ -397,7 +433,7 @@ class Store711Clusterer:
 
             clusters.append(
                 {
-                    "cluster_id": f"P-{idx:04d}",
+                    "cluster_id": _alloc_cid(),
                     "label": auto_label,  # unverified | shopper | staff | mannequin | noise
                     "auto_suggested": auto_label,
                     "num_tracklets": len(t_list),
@@ -439,14 +475,17 @@ class Store711Clusterer:
                     )
                 cl["suggestions"] = sug
 
+        # Put all human-locked clusters right at the top untouched!
+        final_clusters = locked + clusters
+
         payload = {
             "slice_name": self.slice_name,
             "model": self.model_name,
             "reid_threshold": thresh,
             "topology_gating": use_topo,
             "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "summary": _compute_summary(clusters),
-            "clusters": clusters,
+            "summary": _compute_summary(final_clusters),
+            "clusters": final_clusters,
         }
         with open(self.paths["clusters_json"], "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
@@ -500,9 +539,43 @@ class VerifiedGTStore:
 
     def __init__(self, slice_name: str = "slice_30m") -> None:
         self.paths = get_slice_paths(slice_name)
+        self.backups_dir = os.path.join(self.paths["base"], "backups")
+        os.makedirs(self.backups_dir, exist_ok=True)
         self._lock = threading.RLock()
         self._cache: Optional[Dict] = None
         self._cache_mtime: float = -1.0
+        self._last_auto_backup: float = 0.0
+
+    def create_backup(self, tag: str = "auto") -> Optional[str]:
+        with self._lock:
+            target = self.paths["verified_gt_json"]
+            if not os.path.isfile(target):
+                return None
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            bpath = os.path.join(self.backups_dir, f"verified_gt_{stamp}_{tag}.json")
+            with open(target, "rb") as src_f, open(bpath, "wb") as dst_f:
+                dst_f.write(src_f.read())
+            # Keep last 25 backups cleanly
+            bfiles = sorted(glob.glob(os.path.join(self.backups_dir, "verified_gt_*.json")))
+            for old in bfiles[:-25]:
+                try:
+                    os.remove(old)
+                except OSError:
+                    pass
+            return os.path.basename(bpath)
+
+    def list_backups(self) -> List[str]:
+        bfiles = sorted(glob.glob(os.path.join(self.backups_dir, "verified_gt_*.json")), reverse=True)
+        return [os.path.basename(p) for p in bfiles]
+
+    def restore_latest_backup(self) -> Dict:
+        with self._lock:
+            bfiles = sorted(glob.glob(os.path.join(self.backups_dir, "verified_gt_*.json")), reverse=True)
+            if not bfiles:
+                raise FileNotFoundError("No backup snapshots exist yet.")
+            with open(bfiles[0], "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return self.save(data, skip_backup=True)
 
     def load(self) -> Optional[Dict]:
         with self._lock:
@@ -519,8 +592,12 @@ class VerifiedGTStore:
             self._cache_mtime = mtime
             return self._cache
 
-    def save(self, data: Dict) -> Dict:
+    def save(self, data: Dict, skip_backup: bool = False) -> Dict:
         with self._lock:
+            now_ts = time.time()
+            if not skip_backup and (now_ts - self._last_auto_backup) >= 120.0:
+                self.create_backup("auto")
+                self._last_auto_backup = now_ts
             clusters = data.get("clusters", [])
             valid_ids = {c["cluster_id"] for c in clusters}
             # Scrub any merged/deleted IDs from every cluster's cached suggestions!

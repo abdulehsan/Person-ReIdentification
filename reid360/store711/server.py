@@ -329,6 +329,18 @@ class PipelineController:
             self.current_cam = None
 
     def recluster_now(self, req: ReclusterRequest) -> Dict:
+        # 1. Always take an automatic backup BEFORE re-clustering!
+        self.gt_store.create_backup("pre_recluster")
+        # 2. Lock every cluster the user has already labeled (shopper / staff / mannequin / noise)
+        existing = self.gt_store.load()
+        locked = []
+        if existing:
+            for c in existing.get("clusters", []):
+                if c.get("label") in ("shopper", "staff", "mannequin", "noise") and c.get("label") != c.get("auto_suggested"):
+                    locked.append(c)
+                elif c.get("label") == "shopper":
+                    locked.append(c)
+
         clusterer = Store711Clusterer(
             slice_name=self.slice_name,
             model_name=req.reid_model,
@@ -341,12 +353,13 @@ class PipelineController:
         payload = clusterer.run_stage3_clustering(
             reid_threshold=req.reid_threshold,
             topology_gating=req.topology_gating,
+            locked_clusters=locked,
         )
-        # Overwrite verified_gt with fresh clusters when user explicitly triggers Re-Cluster
-        self.gt_store.save(payload)
+        self.gt_store.save(payload, skip_backup=True)
         self._log(
-            f"Re-clustered (thresh={req.reid_threshold}, topo={req.topology_gating}): "
-            f"{payload['summary']['total_clusters']} clusters."
+            f"Re-clustered unverified tracklets (preserved {len(locked)} verified clusters, "
+            f"thresh={req.reid_threshold}, topo={req.topology_gating}): "
+            f"{payload['summary']['total_clusters']} total clusters."
         )
         return payload
 
@@ -588,6 +601,14 @@ def api_export_json():
     if not os.path.isfile(p):
         raise HTTPException(status_code=404, detail="Verified GT not ready yet")
     return FileResponse(p, media_type="application/json", filename="711_store_30m_verified_gt.json")
+
+
+@app.post("/api/gt/restore_backup")
+def api_restore_backup():
+    try:
+        return {"ready": True, **get_ctrl().gt_store.restore_latest_backup()}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.post("/api/journey/render/{cluster_id}")

@@ -131,7 +131,12 @@ function bindEvents() {
   });
 
   $("btn-recluster").addEventListener("click", async () => {
-    toast("Re-clustering with updated threshold...", 2500);
+    const conf = state.clustersData?.summary?.confirmed_shoppers || 0;
+    const msg = conf > 0
+      ? `Re-cluster unverified tracklets at threshold ${$("recluster-thresh").value}?\n\nYour ${conf} Confirmed Shoppers (and Staff/Mannequin labels) will stay LOCKED and a backup will be saved first.`
+      : `Re-cluster at threshold ${$("recluster-thresh").value}? (An automatic backup is saved first.)`;
+    if (!confirm(msg)) return;
+    toast("Re-clustering unverified tracklets (keeping your confirmed IDs locked)...", 2500);
     const res = await postJSON("/api/pipeline/recluster", {
       reid_threshold: Number($("recluster-thresh").value),
       topology_gating: $("recluster-topo").checked,
@@ -139,7 +144,7 @@ function bindEvents() {
       rerun_embeddings: false,
     });
     state.clustersData = { ready: true, ...res };
-    toast(`Updated: ${res.summary.total_clusters} Global IDs (~${res.summary.distinct_shoppers_est} shoppers)`);
+    toast(`Updated: ${res.summary.total_clusters} Global IDs (${res.summary.confirmed_shoppers} Confirmed preserved!)`);
     renderAnnotate();
     renderAnalytics();
   });
