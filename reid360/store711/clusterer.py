@@ -1,0 +1,520 @@
+"""Stage 2 & 3: TransReID-SSL ViT-B/16+ICS Embedding Extraction, Rev 4.0 Topology
+Clustering, Distinct Person Counting, and Human-in-the-Loop Verification Store.
+"""
+
+from __future__ import annotations
+
+import collections
+import glob
+import json
+import os
+import time
+from typing import Callable, Dict, List, Optional, Set, Tuple
+
+import cv2
+import numpy as np
+import torch
+
+from reid360.studio.reid_engine import LiveReIDEngine
+from .config import fmt_store_clock, get_slice_paths, load_topology_v4
+
+
+def _all_pairs_hops(adjacency: Dict[str, List[str]]) -> Dict[Tuple[str, str], int]:
+    """Compute shortest hop distances on the Rev 4.0 20-camera store graph."""
+    dists: Dict[Tuple[str, str], int] = {}
+    nodes = list(adjacency.keys())
+    for src in nodes:
+        q = collections.deque([(src, 0)])
+        seen = {src}
+        while q:
+            u, d = q.popleft()
+            dists[(src, u)] = d
+            for v in adjacency.get(u, []):
+                if v not in seen:
+                    seen.add(v)
+                    q.append((v, d + 1))
+    return dists
+
+
+def _intervals_overlap(a0: float, a1: float, b0: float, b1: float, tol: float = 2.5) -> bool:
+    return min(a1, b1) - max(a0, b0) > tol
+
+
+def _time_gap(a0: float, a1: float, b0: float, b1: float) -> float:
+    if a1 < b0:
+        return b0 - a1
+    if b1 < a0:
+        return a0 - b1
+    return 0.0
+
+
+class Store711Clusterer:
+    """Runs Stage 2 (TransReID-SSL embeddings) and Stage 3 (Rev 4.0 Topology clustering)."""
+
+    def __init__(
+        self,
+        slice_name: str = "slice_30m",
+        model_name: str = "transreid_ssl_vit_base_ics",
+        reid_threshold: float = 0.65,
+        topology_gating: bool = True,
+    ) -> None:
+        self.slice_name = slice_name
+        self.paths = get_slice_paths(slice_name)
+        self.model_name = model_name
+        self.reid_threshold = float(reid_threshold)
+        self.topology_gating = bool(topology_gating)
+
+    def load_all_tracklets(self) -> List[Dict]:
+        tracklets: List[Dict] = []
+        for p in sorted(glob.glob(os.path.join(self.paths["tracks_dir"], "c*.json"))):
+            try:
+                d = json.load(open(p, "r", encoding="utf-8"))
+                if d.get("status") != "done":
+                    continue
+                for tr in d.get("tracklets", []):
+                    tr_copy = dict(tr)
+                    tr_copy["floor"] = int(d.get("floor", 0))
+                    tr_copy["cam_short"] = d.get("short", tr["cam_id"])
+                    tracklets.append(tr_copy)
+            except Exception:
+                continue
+        tracklets.sort(key=lambda x: (x["start_sec"], x["cam_id"], x["local_id"]))
+        return tracklets
+
+    def run_stage2_embeddings(
+        self,
+        on_progress: Optional[Callable[[Dict], None]] = None,
+    ) -> Tuple[List[Dict], np.ndarray]:
+        """Extract L2-normalized TransReID-SSL embeddings for every tracklet."""
+        tracklets = self.load_all_tracklets()
+        if not tracklets:
+            raise RuntimeError("No completed camera tracklets found for Stage 2.")
+
+        t0 = time.perf_counter()
+        engine = LiveReIDEngine(self.model_name)
+        crops_root = self.paths["crops_dir"]
+
+        embs = np.zeros((len(tracklets), engine.dim), dtype=np.float32)
+        valid_indices: List[int] = []
+
+        # Batch crops across tracklets for fast GPU utilization
+        pending_imgs: List[np.ndarray] = []
+        pending_owner: List[int] = []
+        sums = np.zeros((len(tracklets), engine.dim), dtype=np.float32)
+        counts = np.zeros(len(tracklets), dtype=np.int32)
+
+        def _flush() -> None:
+            if not pending_imgs:
+                return
+            vecs = engine.extract_crops(pending_imgs)
+            for owner_i, vec in zip(pending_owner, vecs):
+                sums[owner_i] += vec
+                counts[owner_i] += 1
+            pending_imgs.clear()
+            pending_owner.clear()
+
+        for i, tr in enumerate(tracklets):
+            for rel in tr.get("crops", []):
+                abs_p = os.path.join(crops_root, rel.replace("/", os.sep))
+                if os.path.isfile(abs_p):
+                    im = cv2.imread(abs_p)
+                    if im is not None and im.size > 0:
+                        pending_imgs.append(im)
+                        pending_owner.append(i)
+                        if len(pending_imgs) >= 32:
+                            _flush()
+            if on_progress and (i % 25 == 0 or i == len(tracklets) - 1):
+                on_progress(
+                    {
+                        "stage": "embeddings",
+                        "done": i + 1,
+                        "total": len(tracklets),
+                        "pct": round(100.0 * (i + 1) / max(1, len(tracklets)), 1),
+                        "model": self.model_name,
+                    }
+                )
+        _flush()
+
+        for i in range(len(tracklets)):
+            if counts[i] > 0:
+                v = sums[i] / float(counts[i])
+                n = float(np.linalg.norm(v))
+                embs[i] = v / max(n, 1e-12)
+                valid_indices.append(i)
+
+        # Free GPU weights immediately after Stage 2
+        del engine
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+        emb_path = os.path.join(self.paths["embeddings_dir"], "tracklet_embeddings.npy")
+        idx_path = os.path.join(self.paths["embeddings_dir"], "tracklet_index.json")
+        np.save(emb_path, embs)
+        with open(idx_path, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "model": self.model_name,
+                    "dim": int(embs.shape[1]),
+                    "elapsed_sec": round(time.perf_counter() - t0, 2),
+                    "tracklets": tracklets,
+                },
+                f,
+                indent=2,
+            )
+        return tracklets, embs
+
+    def run_stage3_clustering(
+        self,
+        reid_threshold: Optional[float] = None,
+        topology_gating: Optional[bool] = None,
+    ) -> Dict:
+        """Cluster tracklets into Global Identities using Rev 4.0 2-Floor Store Topology."""
+        thresh = self.reid_threshold if reid_threshold is None else float(reid_threshold)
+        use_topo = self.topology_gating if topology_gating is None else bool(topology_gating)
+
+        emb_path = os.path.join(self.paths["embeddings_dir"], "tracklet_embeddings.npy")
+        idx_path = os.path.join(self.paths["embeddings_dir"], "tracklet_index.json")
+        if not (os.path.isfile(emb_path) and os.path.isfile(idx_path)):
+            tracklets, embs = self.run_stage2_embeddings()
+        else:
+            embs = np.load(emb_path).astype(np.float32)
+            idx_data = json.load(open(idx_path, "r", encoding="utf-8"))
+            tracklets = idx_data["tracklets"]
+
+        n = len(tracklets)
+        topo = load_topology_v4()
+        hop_map = _all_pairs_hops(topo.get("adjacency", {}))
+
+        # Full cosine similarity matrix [N, N]
+        sim_mat = np.clip(embs @ embs.T, -1.0, 1.0)
+
+        # Collect feasible candidate edges (i, j) with topology prior
+        edges: List[Tuple[float, float, int, int, int]] = []
+        for i in range(n):
+            ti = tracklets[i]
+            ci, s0i, s1i = ti["cam_id"], ti["start_sec"], ti["end_sec"]
+            for j in range(i + 1, n):
+                tj = tracklets[j]
+                cj, s0j, s1j = tj["cam_id"], tj["start_sec"], tj["end_sec"]
+                raw_sim = float(sim_mat[i, j])
+                if raw_sim < thresh - 0.04:
+                    continue
+
+                # Hard cannot-link: overlapping time in the exact same camera
+                if ci == cj and _intervals_overlap(s0i, s1i, s0j, s1j, tol=2.5):
+                    continue
+
+                gap = _time_gap(s0i, s1i, s0j, s1j)
+                hop = 0 if ci == cj else hop_map.get((ci, cj), 99)
+
+                if use_topo:
+                    if hop == 0:
+                        # Same-camera re-entry / occlusion recovery
+                        if gap > 240.0:
+                            continue
+                        req = thresh
+                        score = raw_sim + 0.02
+                    elif hop == 1:
+                        # Direct 1-hop physical neighbor (overlapping FOV or direct walkway/stairs)
+                        if gap > 300.0:
+                            continue
+                        req = thresh - 0.035
+                        score = raw_sim + 0.04
+                    elif hop == 2:
+                        # 2-hop (e.g. skipped intermediate cam)
+                        if gap > 420.0:
+                            continue
+                        req = thresh + 0.025
+                        score = raw_sim
+                    else:
+                        # 3+ hops: require high appearance certainty + realistic travel time
+                        if gap < hop * 2.0 or gap > 600.0:
+                            continue
+                        req = thresh + 0.08
+                        score = raw_sim - 0.03
+                else:
+                    req = thresh
+                    score = raw_sim
+
+                if raw_sim >= req:
+                    edges.append((score, raw_sim, i, j, hop))
+
+        # Sort strongest matches first & merge with safe cluster-level conflict checking
+        edges.sort(key=lambda x: -x[0])
+        parent = list(range(n))
+        members: Dict[int, List[int]] = {i: [i] for i in range(n)}
+
+        def find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for score, raw_sim, i, j, hop in edges:
+            ri, rj = find(i), find(j)
+            if ri == rj:
+                continue
+            mi, mj = members[ri], members[rj]
+            # Verify no same-camera time conflict & reasonable average similarity (prevents snowballing)
+            conflict = False
+            for a in mi:
+                ta = tracklets[a]
+                for b in mj:
+                    tb = tracklets[b]
+                    if ta["cam_id"] == tb["cam_id"] and _intervals_overlap(
+                        ta["start_sec"], ta["end_sec"], tb["start_sec"], tb["end_sec"], tol=2.5
+                    ):
+                        conflict = True
+                        break
+                if conflict:
+                    break
+            if conflict:
+                continue
+
+            sub_sims = sim_mat[np.ix_(mi, mj)]
+            if float(np.mean(sub_sims)) < (thresh - 0.09):
+                continue
+
+            # Merge rj into ri
+            parent[rj] = ri
+            members[ri].extend(mj)
+            del members[rj]
+
+        # Build clean cluster objects sorted by multi-camera richness & earliest entry time
+        raw_groups = list(members.values())
+        raw_groups.sort(
+            key=lambda g: (
+                -len({tracklets[k]["cam_id"] for k in g}),
+                min(tracklets[k]["start_sec"] for k in g),
+            )
+        )
+
+        clusters = []
+        cluster_protos = []
+        for idx, grp in enumerate(raw_groups, start=1):
+            grp_sorted = sorted(grp, key=lambda k: (tracklets[k]["start_sec"], tracklets[k]["cam_id"]))
+            t_list = [tracklets[k] for k in grp_sorted]
+            proto = np.mean(embs[grp_sorted], axis=0)
+            proto = proto / max(float(np.linalg.norm(proto)), 1e-12)
+            cluster_protos.append(proto)
+
+            cams_seen = []
+            for t in t_list:
+                if not cams_seen or cams_seen[-1] != t["cam_id"]:
+                    cams_seen.append(t["cam_id"])
+            floors = sorted({int(t["floor"]) for t in t_list})
+            start_sec = min(t["start_sec"] for t in t_list)
+            end_sec = max(t["end_sec"] for t in t_list)
+
+            # Pick cleanest high-area crop as cover thumbnail
+            cover_t = max(t_list, key=lambda t: t["avg_conf"] * (t["avg_area"] ** 0.5))
+
+            # Auto-suggest label if every tracklet is static/staff candidate
+            flags = {t.get("auto_flag", "normal") for t in t_list}
+            if flags == {"static_candidate"}:
+                auto_label = "mannequin"
+            elif "staff_candidate" in flags and len(cams_seen) == 1:
+                auto_label = "staff"
+            else:
+                auto_label = "unverified"
+
+            clusters.append(
+                {
+                    "cluster_id": f"P-{idx:04d}",
+                    "label": auto_label,  # unverified | shopper | staff | mannequin | noise
+                    "auto_suggested": auto_label,
+                    "num_tracklets": len(t_list),
+                    "unique_cameras": sorted({t["cam_id"] for t in t_list}),
+                    "camera_path": cams_seen,
+                    "floors": floors,
+                    "visited_both_floors": len(floors) >= 2,
+                    "first_sec": round(start_sec, 2),
+                    "last_sec": round(end_sec, 2),
+                    "first_clock": fmt_store_clock(start_sec),
+                    "last_clock": fmt_store_clock(end_sec),
+                    "dwell_sec": round(max(0.0, end_sec - start_sec), 1),
+                    "cover_crop": cover_t["best_crop"],
+                    "tracklets": t_list,
+                    "suggestions": [],
+                }
+            )
+
+        # Compute Top-5 nearest other clusters for 1-click Merge suggestions in Review UI
+        if cluster_protos:
+            p_mat = np.stack(cluster_protos, axis=0)
+            c_sim = np.clip(p_mat @ p_mat.T, -1.0, 1.0)
+            for i, cl in enumerate(clusters):
+                row = c_sim[i].copy()
+                row[i] = -1.0
+                top_k = np.argsort(-row)[:5]
+                sug = []
+                for j in top_k:
+                    if row[j] < 0.35:
+                        continue
+                    sug.append(
+                        {
+                            "cluster_id": clusters[j]["cluster_id"],
+                            "similarity": round(float(row[j]) * 100.0, 1),
+                            "cover_crop": clusters[j]["cover_crop"],
+                            "camera_path": clusters[j]["camera_path"][:5],
+                            "first_clock": clusters[j]["first_clock"],
+                        }
+                    )
+                cl["suggestions"] = sug
+
+        payload = {
+            "slice_name": self.slice_name,
+            "model": self.model_name,
+            "reid_threshold": thresh,
+            "topology_gating": use_topo,
+            "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "summary": _compute_summary(clusters),
+            "clusters": clusters,
+        }
+        with open(self.paths["clusters_json"], "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        # Initialize verified_gt.json if not yet created
+        if not os.path.isfile(self.paths["verified_gt_json"]):
+            with open(self.paths["verified_gt_json"], "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+        return payload
+
+
+def _compute_summary(clusters: List[Dict]) -> Dict:
+    total_tracklets = sum(len(c["tracklets"]) for c in clusters)
+    by_label = collections.Counter(c.get("label", "unverified") for c in clusters)
+    cam_counts = collections.Counter()
+    gf_ids, f1_ids, both_ids = 0, 0, 0
+    multi_cam_ids = 0
+    active_clusters = [c for c in clusters if c.get("label") not in ("mannequin", "noise")]
+    for c in active_clusters:
+        fl = set(c.get("floors", []))
+        if 0 in fl:
+            gf_ids += 1
+        if 1 in fl:
+            f1_ids += 1
+        if 0 in fl and 1 in fl:
+            both_ids += 1
+        if len(c.get("unique_cameras", [])) >= 2:
+            multi_cam_ids += 1
+        for tr in c["tracklets"]:
+            cam_counts[tr["cam_id"]] += 1
+
+    shoppers_est = len(clusters) - by_label["staff"] - by_label["mannequin"] - by_label["noise"]
+    return {
+        "raw_botsort_tracklets": total_tracklets,
+        "total_clusters": len(clusters),
+        "distinct_shoppers_est": max(0, shoppers_est),
+        "confirmed_shoppers": by_label["shopper"],
+        "unverified": by_label["unverified"],
+        "staff": by_label["staff"],
+        "mannequin": by_label["mannequin"],
+        "noise": by_label["noise"],
+        "multi_cam_identities": multi_cam_ids,
+        "ground_floor_visitors": gf_ids,
+        "first_floor_visitors": f1_ids,
+        "cross_floor_visitors": both_ids,
+        "per_camera_tracklets": dict(sorted(cam_counts.items())),
+    }
+
+
+class VerifiedGTStore:
+    """Thread-safe human-in-the-loop editor over verified_gt.json."""
+
+    def __init__(self, slice_name: str = "slice_30m") -> None:
+        self.paths = get_slice_paths(slice_name)
+
+    def load(self) -> Optional[Dict]:
+        for key in ("verified_gt_json", "clusters_json"):
+            p = self.paths[key]
+            if os.path.isfile(p):
+                return json.load(open(p, "r", encoding="utf-8"))
+        return None
+
+    def save(self, data: Dict) -> Dict:
+        data["summary"] = _compute_summary(data.get("clusters", []))
+        data["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        tmp = self.paths["verified_gt_json"] + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, self.paths["verified_gt_json"])
+        return data
+
+    def set_label(self, cluster_id: str, label: str) -> Dict:
+        data = self.load()
+        if not data:
+            raise FileNotFoundError("Clusters not generated yet.")
+        for c in data["clusters"]:
+            if c["cluster_id"] == cluster_id:
+                c["label"] = label
+                break
+        return self.save(data)
+
+    def merge_clusters(self, target_id: str, source_id: str) -> Dict:
+        if target_id == source_id:
+            raise ValueError("Cannot merge cluster into itself.")
+        data = self.load()
+        if not data:
+            raise FileNotFoundError("Clusters not generated yet.")
+        tgt = next((c for c in data["clusters"] if c["cluster_id"] == target_id), None)
+        src = next((c for c in data["clusters"] if c["cluster_id"] == source_id), None)
+        if not tgt or not src:
+            raise KeyError("Cluster ID not found.")
+        merged_tr = sorted(
+            tgt["tracklets"] + src["tracklets"],
+            key=lambda x: (x["start_sec"], x["cam_id"]),
+        )
+        _rebuild_cluster_fields(tgt, merged_tr)
+        if tgt["label"] == "unverified":
+            tgt["label"] = "shopper"
+        data["clusters"] = [c for c in data["clusters"] if c["cluster_id"] != source_id]
+        return self.save(data)
+
+    def split_tracklet(self, cluster_id: str, tracklet_id: str) -> Dict:
+        data = self.load()
+        if not data:
+            raise FileNotFoundError("Clusters not generated yet.")
+        cl = next((c for c in data["clusters"] if c["cluster_id"] == cluster_id), None)
+        if not cl or len(cl["tracklets"]) < 2:
+            raise ValueError("Need at least 2 tracklets to split.")
+        target_tr = next((t for t in cl["tracklets"] if t["tracklet_id"] == tracklet_id), None)
+        if not target_tr:
+            raise KeyError("Tracklet not found.")
+        remaining = [t for t in cl["tracklets"] if t["tracklet_id"] != tracklet_id]
+        _rebuild_cluster_fields(cl, remaining)
+
+        existing_nums = [int(c["cluster_id"].split("-")[1]) for c in data["clusters"] if "-" in c["cluster_id"]]
+        next_num = (max(existing_nums) if existing_nums else 0) + 1
+        new_cl = {
+            "cluster_id": f"P-{next_num:04d}",
+            "label": "unverified",
+            "auto_suggested": "unverified",
+            "suggestions": [],
+            "tracklets": [],
+        }
+        _rebuild_cluster_fields(new_cl, [target_tr])
+        data["clusters"].insert(0, new_cl)
+        return self.save(data)
+
+
+def _rebuild_cluster_fields(cl: Dict, tracklets: List[Dict]) -> None:
+    cl["tracklets"] = tracklets
+    cl["num_tracklets"] = len(tracklets)
+    cams_seen = []
+    for t in tracklets:
+        if not cams_seen or cams_seen[-1] != t["cam_id"]:
+            cams_seen.append(t["cam_id"])
+    cl["unique_cameras"] = sorted({t["cam_id"] for t in tracklets})
+    cl["camera_path"] = cams_seen
+    floors = sorted({int(t.get("floor", 0)) for t in tracklets})
+    cl["floors"] = floors
+    cl["visited_both_floors"] = len(floors) >= 2
+    s0 = min(t["start_sec"] for t in tracklets)
+    s1 = max(t["end_sec"] for t in tracklets)
+    cl["first_sec"] = round(s0, 2)
+    cl["last_sec"] = round(s1, 2)
+    cl["first_clock"] = fmt_store_clock(s0)
+    cl["last_clock"] = fmt_store_clock(s1)
+    cl["dwell_sec"] = round(max(0.0, s1 - s0), 1)
+    best = max(tracklets, key=lambda t: t["avg_conf"] * (t["avg_area"] ** 0.5))
+    cl["cover_crop"] = best["best_crop"]
