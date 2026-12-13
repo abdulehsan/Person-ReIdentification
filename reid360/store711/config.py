@@ -19,7 +19,8 @@ ORGANIZED_ROOT = r"F:\711_organized"
 VIDEOS_DIR = os.path.join(ORGANIZED_ROOT, "videos")
 FRAMES_DIR = os.path.join(ORGANIZED_ROOT, "frames")
 MANIFEST_JSON = os.path.join(ORGANIZED_ROOT, "dataset_manifest.json")
-TOPOLOGY_V4_JSON = os.path.join(ORGANIZED_ROOT, "topology", "store_topology_v4.json")
+TOPOLOGY_V5_JSON = os.path.join(ORGANIZED_ROOT, "topology", "store_topology_v5.json")
+TOPOLOGY_V4_JSON = TOPOLOGY_V5_JSON  # Backwards-compat alias pointing to approved Rev 5.0
 
 # Write-only isolated pipeline workspace on Volume F:
 PIPELINE_ROOT = r"F:\711_pipeline"

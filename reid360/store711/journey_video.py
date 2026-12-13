@@ -217,16 +217,19 @@ def _render_topology_panel_bgr(
         def pt(x: float, y: float) -> Tuple[int, int]:
             return (int(round(ix0 + x * sx)), int(round(iy0 + y * sy)))
 
-        # Architectural walls & fixtures
+        # Architectural walls & fixtures (Rev 5.0 — East c17 walkway, Back-Right c08, 3 horizontal aisles!)
         if floor_num == 0:
-            d.rectangle([*pt(65, 60), *pt(1015, 412)], fill=(248, 250, 252, 255), outline=(51, 65, 85, 255), width=2)
-            d.rectangle([*pt(65, 412), *pt(1015, 610)], fill=(247, 239, 229, 255), outline=(51, 65, 85, 255), width=2)
-            for gx1, gx2 in [(185, 240), (350, 442), (548, 642), (748, 808)]:
-                d.rectangle([*pt(gx1, 95), *pt(gx2, 342)], fill=(226, 232, 240, 255), outline=(148, 163, 184, 255), width=1)
-            # Shared pillar & stairs right
-            d.rectangle([*pt(776, 400), *pt(802, 424)], fill=(30, 41, 59, 255))
-            d.rectangle([*pt(838, 428), *pt(948, 512)], fill=(219, 234, 254, 255), outline=(2, 132, 199, 255), width=1)
-            d.text(pt(848, 458), "STAIRS", fill=(3, 105, 161, 255), font=F_XS)
+            d.rectangle([*pt(65, 60), *pt(1015, 434)], fill=(248, 250, 252, 255), outline=(51, 65, 85, 255), width=2)
+            d.rectangle([*pt(65, 434), *pt(1015, 610)], fill=(247, 239, 229, 255), outline=(51, 65, 85, 255), width=2)
+            for sy1, sy2 in [(68, 98), (170, 208), (280, 316), (388, 418)]:
+                d.rectangle([*pt(130, sy1), *pt(650, sy2)], fill=(226, 232, 240, 255), outline=(148, 163, 184, 255), width=1)
+            # Back-Right Drinks bay beside c08
+            d.rectangle([*pt(895, 68), *pt(1005, 165)], fill=(224, 242, 254, 255), outline=(2, 132, 199, 255), width=1)
+            d.text(pt(905, 102), "DRINKS", fill=(3, 105, 161, 255), font=F_XS)
+            # Shared pillar (c17/c18) & stairs right
+            d.rectangle([*pt(788, 420), *pt(814, 444)], fill=(30, 41, 59, 255))
+            d.rectangle([*pt(845, 442), *pt(955, 520)], fill=(219, 234, 254, 255), outline=(2, 132, 199, 255), width=1)
+            d.text(pt(856, 470), "STAIRS", fill=(3, 105, 161, 255), font=F_XS)
             d.text(pt(545, 616), "▲ ENTRANCE", fill=(180, 83, 9, 255), font=F_XS)
         else:
             d.rectangle([*pt(80, 110), *pt(1000, 565)], fill=(248, 250, 255, 255), outline=(51, 65, 85, 255), width=2)
@@ -408,7 +411,7 @@ def _render_left_transition_bgr(
 
     d.text((104, 290), main_line, fill=(255, 255, 255), font=F_XL)
     d.text((104, 336), sub_line, fill=(96, 165, 250), font=F_MD)
-    d.text((104, 488), "Watch the live 2-Floor Rev 4.0 Topology Radar on the right →", fill=(148, 163, 184), font=F_SM_R)
+    d.text((104, 488), "Watch the live 2-Floor Rev 5.0 Topology Radar on the right →", fill=(148, 163, 184), font=F_SM_R)
 
     if cover_pil is not None:
         cw, ch = cover_pil.size

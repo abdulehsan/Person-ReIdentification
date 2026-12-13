@@ -698,14 +698,16 @@ function drawStoreSVG(svg, floor, selCluster, camTraffic) {
 
   let h = `<rect width="1080" height="660" fill="#fafcff"/>`;
   if (floor === 0) {
-    h += `<rect x="65" y="60" width="950" height="352" fill="#f8fafc" stroke="#1e293b" stroke-width="3"/>`;
-    h += `<rect x="65" y="412" width="950" height="198" fill="#f6eee4" stroke="#1e293b" stroke-width="3"/>`;
-    [[185, 55], [350, 92], [548, 94], [748, 60]].forEach(([x, w]) => {
-      h += `<rect x="${x}" y="95" width="${w}" height="247" rx="4" fill="#e2e8f0" stroke="#94a3b8"/>`;
+    h += `<rect x="65" y="60" width="950" height="374" fill="#f8fafc" stroke="#1e293b" stroke-width="3"/>`;
+    h += `<rect x="65" y="434" width="950" height="176" fill="#f6eee4" stroke="#1e293b" stroke-width="3"/>`;
+    [[68, 30], [170, 38], [280, 36], [388, 30]].forEach(([y, sh]) => {
+      h += `<rect x="130" y="${y}" width="520" height="${sh}" rx="4" fill="#e2e8f0" stroke="#94a3b8"/>`;
     });
-    h += `<rect x="776" y="400" width="26" height="24" rx="3" fill="#1e293b"/>`;
-    h += `<rect x="838" y="428" width="110" height="84" rx="5" fill="rgba(2,132,199,0.14)" stroke="#0284c7" stroke-width="2"/>`;
-    h += `<text x="893" y="474" text-anchor="middle" font-size="11" font-weight="800" fill="#0284c7">STAIRS UP</text>`;
+    h += `<rect x="895" y="68" width="110" height="98" rx="5" fill="rgba(2,132,199,0.12)" stroke="#0284c7" stroke-width="1.5"/>`;
+    h += `<text x="950" y="122" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0284c7">DRINKS</text>`;
+    h += `<rect x="788" y="420" width="26" height="24" rx="3" fill="#1e293b"/>`;
+    h += `<rect x="845" y="442" width="110" height="78" rx="5" fill="rgba(2,132,199,0.14)" stroke="#0284c7" stroke-width="2"/>`;
+    h += `<text x="900" y="484" text-anchor="middle" font-size="11" font-weight="800" fill="#0284c7">STAIRS UP</text>`;
     h += `<text x="618" y="638" text-anchor="middle" font-size="12" font-weight="800" fill="#d97706">▲ MAIN ENTRANCE ▲</text>`;
   } else {
     h += `<rect x="80" y="110" width="920" height="455" fill="#f8fafc" stroke="#1e293b" stroke-width="3"/>`;
