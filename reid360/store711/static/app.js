@@ -1,0 +1,484 @@
+/* 711 Super Store 30-Min Pipeline Monitor, Annotator & 2-Floor Journey Studio */
+
+const state = {
+  topology: null,
+  status: null,
+  clustersData: null,
+  selectedClusterId: null,
+  activeTab: "monitor",
+  lastPreviewVer: -1,
+  lastClusterReloadAt: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, ms = 3200) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = "none"; }, ms);
+}
+
+async function postJSON(url, body = {}) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function fmtSec(sec) {
+  if (sec === null || sec === undefined) return "—";
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}m ${String(s).padStart(2, "0")}s`;
+}
+
+// ==================== INIT ====================
+async function init() {
+  const boot = await (await fetch("/api/bootstrap")).json();
+  state.topology = boot.topology;
+  state.status = boot.status;
+  bindEvents();
+  renderStatus();
+  if (boot.status.has_clusters) {
+    await loadClusters();
+  }
+  connectWS();
+}
+
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${proto}//${location.host}/ws/status`);
+  ws.onmessage = async (ev) => {
+    const prevStage = state.status?.stage;
+    state.status = JSON.parse(ev.data);
+    renderStatus();
+    if (prevStage !== "done" && state.status.stage === "done") {
+      toast("30-Minute Pipeline Finished! Clusters ready in Verify & Annotate.");
+      await loadClusters();
+    }
+  };
+  ws.onclose = () => setTimeout(connectWS, 1500);
+}
+
+function bindEvents() {
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", async () => {
+      const t = b.dataset.tab;
+      state.activeTab = t;
+      document.querySelectorAll(".tab-btn").forEach((x) => x.classList.toggle("active", x === b));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${t}`));
+      if ((t === "annotate" || t === "analytics") && !state.clustersData) {
+        await loadClusters();
+      }
+      if (t === "analytics") renderAnalytics();
+    });
+  });
+
+  $("btn-start").addEventListener("click", async () => {
+    const cfg = {
+      duration_sec: Number($("cfg-duration").value),
+      sample_fps: 2.0,
+      reid_model: $("cfg-model").value,
+      reid_threshold: Number($("recluster-thresh").value),
+      topology_gating: $("recluster-topo").checked,
+      force_restart: false,
+    };
+    state.status = await postJSON("/api/pipeline/start", cfg);
+    toast("Started 711 Store pipeline on GPU!");
+    renderStatus();
+  });
+
+  $("btn-pause").addEventListener("click", async () => {
+    state.status = await postJSON("/api/pipeline/pause");
+    renderStatus();
+  });
+
+  $("btn-stop").addEventListener("click", async () => {
+    state.status = await postJSON("/api/pipeline/stop");
+    toast("Stopping after current batch (completed cameras stay saved).");
+    renderStatus();
+  });
+
+  $("btn-recluster-early").addEventListener("click", async () => {
+    toast("Running TransReID-SSL + Rev 4.0 clustering on completed cameras...", 6000);
+    try {
+      const res = await postJSON("/api/pipeline/recluster", {
+        reid_threshold: Number($("recluster-thresh").value),
+        topology_gating: $("recluster-topo").checked,
+        reid_model: $("cfg-model").value,
+        rerun_embeddings: true,
+      });
+      state.clustersData = { ready: true, ...res };
+      toast(`Clustered ${res.summary.total_clusters} Global IDs!`);
+      renderAnnotate();
+      renderAnalytics();
+    } catch (e) {
+      toast("Need at least 1 completed camera first.");
+    }
+  });
+
+  $("recluster-thresh").addEventListener("input", (e) => {
+    $("recluster-thresh-val").textContent = Number(e.target.value).toFixed(2);
+  });
+
+  $("btn-recluster").addEventListener("click", async () => {
+    toast("Re-clustering with updated threshold...", 2500);
+    const res = await postJSON("/api/pipeline/recluster", {
+      reid_threshold: Number($("recluster-thresh").value),
+      topology_gating: $("recluster-topo").checked,
+      reid_model: $("cfg-model").value,
+      rerun_embeddings: false,
+    });
+    state.clustersData = { ready: true, ...res };
+    toast(`Updated: ${res.summary.total_clusters} Global IDs (~${res.summary.distinct_shoppers_est} shoppers)`);
+    renderAnnotate();
+    renderAnalytics();
+  });
+
+  $("ann-filter").addEventListener("change", renderClusterList);
+  $("ann-search").addEventListener("input", renderClusterList);
+}
+
+// ==================== TAB 1: RENDER STATUS ====================
+function renderStatus() {
+  const s = state.status;
+  if (!s) return;
+
+  $("hdr-gpu").textContent = `${s.gpu} · ${s.vram_mb} MB`;
+  const stPill = $("hdr-stage");
+  stPill.textContent = s.paused ? "PAUSED" : s.stage.toUpperCase().replace("_", " ");
+  stPill.className = `pill ${s.stage === "done" ? "pill-green" : s.running ? "pill-blue" : s.stage === "error" ? "pill-red" : "pill-slate"}`;
+
+  $("btn-start").style.display = s.running ? "none" : "inline-flex";
+  $("btn-pause").style.display = s.running ? "inline-flex" : "none";
+  $("btn-stop").style.display = s.running ? "inline-flex" : "none";
+  $("btn-pause").textContent = s.paused ? "▶ Resume" : "⏸ Pause";
+  $("btn-start").textContent = s.done_cams > 0 && s.done_cams < s.total_cams
+    ? `▶ Resume (${s.done_cams}/20 done)`
+    : `▶ Start ${Math.round(Number($("cfg-duration").value) / 60)}-Min Pipeline`;
+
+  // Live preview image
+  if (s.preview_ver !== state.lastPreviewVer) {
+    state.lastPreviewVer = s.preview_ver;
+    $("live-preview-img").src = `/api/preview?v=${s.preview_ver}`;
+  }
+  if (s.current_cam) {
+    const cm = s.cameras.find((x) => x.cam_id === s.current_cam);
+    $("prev-caption").textContent = `Processing ${s.current_cam.toUpperCase()} (${cm?.short || ""}) · ${cm?.clock || ""} · ${cm?.proc_fps || 0} FPS`;
+  } else if (s.stage === "stage2_embed") {
+    $("prev-caption").textContent = `Stage 2: Extracting TransReID-SSL embeddings (${s.embed_progress.done}/${s.embed_progress.total} tracklets · ${s.embed_progress.pct}%)`;
+  } else if (s.stage === "done") {
+    $("prev-caption").textContent = "All 3 stages complete! Switch to Tab 2 (Verify & Annotate) or Tab 3 (2-Floor Journeys).";
+  }
+
+  // Stepper
+  const s1 = $("st-1"), s2 = $("st-2"), s3 = $("st-3");
+  [s1, s2, s3].forEach((el) => el.classList.remove("active", "done"));
+  if (s.stage === "stage1_extract") s1.classList.add("active");
+  else if (s.stage === "stage2_embed") { s1.classList.add("done"); s2.classList.add("active"); }
+  else if (s.stage === "stage3_cluster") { s1.classList.add("done"); s2.classList.add("done"); s3.classList.add("active"); }
+  else if (s.stage === "done") { s1.classList.add("done"); s2.classList.add("done"); s3.classList.add("done"); }
+
+  $("overall-label").textContent = `${s.done_cams} / ${s.total_cams} cameras finished (${s.overall_pct}%)`;
+  $("overall-eta").textContent = s.eta_sec !== null ? `ETA: ~${fmtSec(s.eta_sec)}` : s.stage === "done" ? "Completed ✓" : "ETA: —";
+  $("overall-fill").style.width = `${s.overall_pct}%`;
+  $("vram-label").textContent = `VRAM: ${s.vram_mb} MB`;
+
+  // KPI strip
+  $("mk-raw").textContent = String(s.total_tracklets_extracted || 0);
+  if (s.summary) {
+    $("mk-clusters").textContent = String(s.summary.total_clusters);
+    $("mk-shoppers").textContent = String(s.summary.distinct_shoppers_est);
+    $("mk-cross").textContent = String(s.summary.cross_floor_visitors);
+    $("tab-id-pill").textContent = String(s.summary.distinct_shoppers_est);
+  }
+
+  // 20-camera matrix
+  const mat = $("cam-matrix");
+  mat.innerHTML = "";
+  for (const c of s.cameras || []) {
+    const div = document.createElement("div");
+    div.className = `cm-cell ${c.state}`;
+    div.innerHTML = `
+      <div class="cm-top">
+        <span>${c.cam_id.toUpperCase()} <small style="color:#64748b">${c.floor === 1 ? "F1" : "GF"}</small></span>
+        <span>${c.state === "done" ? "✓" : c.state === "running" ? `${c.pct}%` : "—"}</span>
+      </div>
+      <div class="cm-short" title="${c.short}">${c.short}</div>
+      <div class="muted-xs">${c.num_tracklets} tr · ${c.proc_fps || 0} fps</div>
+      <div class="cm-bar"><div style="width:${c.pct}%"></div></div>
+    `;
+    mat.appendChild(div);
+  }
+
+  // Logs
+  const lb = $("log-box");
+  lb.innerHTML = (s.logs || []).map((l) => `<div>${l}</div>`).join("");
+}
+
+// ==================== TAB 2: VERIFY & ANNOTATE ====================
+async function loadClusters() {
+  const data = await (await fetch("/api/clusters")).json();
+  if (!data.ready) return;
+  state.clustersData = data;
+  if (!state.selectedClusterId && data.clusters.length) {
+    state.selectedClusterId = data.clusters[0].cluster_id;
+  }
+  renderAnnotate();
+  renderAnalytics();
+}
+
+function renderAnnotate() {
+  const d = state.clustersData;
+  if (!d || !d.ready) return;
+  const s = d.summary;
+  $("ac-raw").textContent = String(s.raw_botsort_tracklets);
+  $("ac-total").textContent = String(s.total_clusters);
+  $("ac-shoppers").textContent = String(s.distinct_shoppers_est);
+  $("ac-confirmed").textContent = String(s.confirmed_shoppers);
+  $("ac-excl").textContent = String((s.staff || 0) + (s.mannequin || 0) + (s.noise || 0));
+  $("tab-id-pill").textContent = String(s.distinct_shoppers_est);
+
+  renderClusterList();
+  renderClusterDetail();
+}
+
+function getFilteredClusters() {
+  const d = state.clustersData;
+  if (!d || !d.clusters) return [];
+  const f = $("ann-filter").value;
+  const q = $("ann-search").value.trim().toLowerCase();
+  return d.clusters.filter((c) => {
+    if (f === "unverified" && c.label !== "unverified") return false;
+    if (f === "multicam" && c.unique_cameras.length < 2) return false;
+    if (f === "crossfloor" && !c.visited_both_floors) return false;
+    if (f === "shopper" && c.label !== "shopper") return false;
+    if (f === "staff" && c.label !== "staff") return false;
+    if (f === "mannequin" && c.label !== "mannequin" && c.label !== "noise") return false;
+    if (q) {
+      const hay = `${c.cluster_id} ${c.camera_path.join(" ")} ${c.label}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderClusterList() {
+  const list = $("cluster-list");
+  const items = getFilteredClusters();
+  list.innerHTML = "";
+  for (const c of items) {
+    const div = document.createElement("div");
+    div.className = `cl-item${c.cluster_id === state.selectedClusterId ? " selected" : ""}`;
+    const lblCls = c.label === "shopper" ? "pill-green" : c.label === "staff" ? "pill-amber" : (c.label === "mannequin" || c.label === "noise") ? "pill-red" : "pill-slate";
+    div.innerHTML = `
+      <img src="/api/crop/${c.cover_crop}" alt="${c.cluster_id}" loading="lazy" />
+      <div class="cl-meta">
+        <div class="cl-head">
+          <span>${c.cluster_id} ${c.visited_both_floors ? "↕F1" : ""}</span>
+          <span class="pill ${lblCls}">${c.label}</span>
+        </div>
+        <div class="cl-path">${c.camera_path.join(" → ")}</div>
+        <div class="muted-xs">${c.first_clock}–${c.last_clock} · ${c.num_tracklets} tracks</div>
+      </div>
+    `;
+    div.addEventListener("click", () => {
+      state.selectedClusterId = c.cluster_id;
+      renderClusterList();
+      renderClusterDetail();
+    });
+    list.appendChild(div);
+  }
+}
+
+function renderClusterDetail() {
+  const box = $("ann-detail");
+  const d = state.clustersData;
+  if (!d || !d.clusters) return;
+  const c = d.clusters.find((x) => x.cluster_id === state.selectedClusterId) || d.clusters[0];
+  if (!c) {
+    box.innerHTML = '<div class="empty-msg">No identities match this filter.</div>';
+    return;
+  }
+  state.selectedClusterId = c.cluster_id;
+
+  const trackHtml = c.tracklets.map((tr) => `
+    <div class="tracklet-row">
+      <div class="tr-head">
+        <div>
+          <strong>${tr.cam_id.toUpperCase()} (${tr.cam_short})</strong>
+          <span class="pill ${tr.floor === 1 ? "pill-blue" : "pill-slate"}" style="margin-left:6px">${tr.floor === 1 ? "F1" : "GF"}</span>
+          <span class="mono-xs" style="margin-left:8px;color:#475569">${tr.start_clock} → ${tr.end_clock} (${tr.duration_sec}s · ${tr.num_frames}f · span ${tr.motion_span_px}px)</span>
+          ${tr.auto_flag !== "normal" ? `<span class="pill pill-amber" style="margin-left:6px">${tr.auto_flag}</span>` : ""}
+        </div>
+        ${c.tracklets.length > 1 ? `<button class="btn btn-outline btn-xs" onclick="splitTracklet('${c.cluster_id}','${tr.tracklet_id}')">✂ Split Out</button>` : ""}
+      </div>
+      <div class="crop-strip">
+        ${(tr.crops || []).map((rel) => `<img src="/api/crop/${rel}" loading="lazy" />`).join("")}
+      </div>
+    </div>
+  `).join("");
+
+  const sugHtml = (c.suggestions || []).length
+    ? c.suggestions.map((sg) => `
+      <div class="sug-card">
+        <div class="sug-top">
+          <img src="/api/crop/${sg.cover_crop}" loading="lazy" />
+          <div>
+            <strong>${sg.cluster_id}</strong>
+            <div class="pill pill-blue">${sg.similarity}% match</div>
+            <div class="muted-xs">${sg.camera_path.join("→")}</div>
+          </div>
+        </div>
+        <button class="btn btn-navy btn-xs" onclick="mergeInto('${c.cluster_id}','${sg.cluster_id}')">🔗 Merge into ${c.cluster_id}</button>
+      </div>
+    `).join("")
+    : '<span class="muted-xs">No high-similarity merge suggestions.</span>';
+
+  box.innerHTML = `
+    <div class="det-head">
+      <div>
+        <h2>${c.cluster_id} <span class="pill pill-blue">${c.unique_cameras.length} Cameras · ${c.dwell_sec}s dwell</span></h2>
+        <div class="muted">Path: <strong>${c.camera_path.join(" → ")}</strong> · Window: ${c.first_clock} – ${c.last_clock}</div>
+      </div>
+      <div class="label-actions">
+        <button class="btn btn-green btn-xs" onclick="setClusterLabel('${c.cluster_id}','shopper')">✓ Confirm Shopper</button>
+        <button class="btn btn-amber btn-xs" onclick="setClusterLabel('${c.cluster_id}','staff')">👔 Staff</button>
+        <button class="btn btn-outline btn-xs" onclick="setClusterLabel('${c.cluster_id}','mannequin')">🗿 Mannequin</button>
+        <button class="btn btn-danger btn-xs" onclick="setClusterLabel('${c.cluster_id}','noise')">✕ Noise</button>
+      </div>
+    </div>
+
+    <h3 style="font-size:13px;margin-bottom:8px">Camera Tracklets (${c.tracklets.length})</h3>
+    ${trackHtml}
+
+    <h3 style="font-size:13px;margin:14px 0 6px">AI-Suggested Merges (Same Person Split Across Cameras?)</h3>
+    <div class="sug-grid">${sugHtml}</div>
+  `;
+}
+
+window.setClusterLabel = async (clusterId, label) => {
+  const res = await postJSON("/api/gt/label", { cluster_id: clusterId, label });
+  state.clustersData = { ready: true, ...res };
+  toast(`${clusterId} marked as ${label.toUpperCase()}`);
+  renderAnnotate();
+  renderAnalytics();
+};
+
+window.mergeInto = async (targetId, sourceId) => {
+  const res = await postJSON("/api/gt/merge", { target_id: targetId, source_id: sourceId });
+  state.clustersData = { ready: true, ...res };
+  toast(`Merged ${sourceId} → ${targetId}`);
+  renderAnnotate();
+  renderAnalytics();
+};
+
+window.splitTracklet = async (clusterId, trackletId) => {
+  const res = await postJSON("/api/gt/split", { cluster_id: clusterId, tracklet_id: trackletId });
+  state.clustersData = { ready: true, ...res };
+  toast(`Split ${trackletId} into a new Global ID`);
+  renderAnnotate();
+  renderAnalytics();
+};
+
+// ==================== TAB 3: 2-FLOOR STORE JOURNEYS ====================
+function renderAnalytics() {
+  if (!state.topology) return;
+  const d = state.clustersData;
+  const s = d?.summary;
+  if (s) {
+    $("ana-floor-stats").textContent = `GF: ${s.ground_floor_visitors} · F1: ${s.first_floor_visitors} · Both Floors: ${s.cross_floor_visitors}`;
+  }
+  const multi = (d?.clusters || []).filter((c) => c.unique_cameras.length >= 2 && c.label !== "mannequin" && c.label !== "noise");
+  $("ana-multi-cnt").textContent = String(multi.length);
+
+  const selCluster = (d?.clusters || []).find((c) => c.cluster_id === state.selectedClusterId) || multi[0] || null;
+  if (selCluster) {
+    $("ana-journey-sub").textContent = `Showing ${selCluster.cluster_id} (${selCluster.first_clock}–${selCluster.last_clock}): ${selCluster.camera_path.join(" → ")}`;
+  }
+
+  drawStoreSVG($("ana-svg-gf"), 0, selCluster, s?.per_camera_tracklets || {});
+  drawStoreSVG($("ana-svg-f1"), 1, selCluster, s?.per_camera_tracklets || {});
+
+  const list = $("ana-shopper-list");
+  list.innerHTML = "";
+  for (const c of multi.slice(0, 60)) {
+    const div = document.createElement("div");
+    div.className = `cl-item${selCluster && c.cluster_id === selCluster.cluster_id ? " selected" : ""}`;
+    div.innerHTML = `
+      <img src="/api/crop/${c.cover_crop}" loading="lazy" />
+      <div class="cl-meta">
+        <div class="cl-head"><span>${c.cluster_id} ${c.visited_both_floors ? "↕GF/F1" : ""}</span><span class="pill pill-blue">${c.unique_cameras.length} cams</span></div>
+        <div class="cl-path">${c.camera_path.join(" → ")}</div>
+        <div class="muted-xs">${c.first_clock} · ${c.dwell_sec}s</div>
+      </div>
+    `;
+    div.addEventListener("click", () => {
+      state.selectedClusterId = c.cluster_id;
+      renderAnalytics();
+    });
+    list.appendChild(div);
+  }
+}
+
+function drawStoreSVG(svg, floor, selCluster, camTraffic) {
+  const cams = (state.topology.cameras || []).filter((c) => c.floor === floor);
+  const camById = Object.fromEntries((state.topology.cameras || []).map((c) => [c.id, c]));
+  const pathCams = selCluster ? selCluster.camera_path : [];
+  const pathSet = new Set(pathCams);
+  const maxTr = Math.max(1, ...Object.values(camTraffic || { x: 1 }));
+
+  let h = `<rect width="1080" height="660" fill="#fafcff"/>`;
+  if (floor === 0) {
+    h += `<rect x="65" y="60" width="950" height="352" fill="#f8fafc" stroke="#1e293b" stroke-width="3"/>`;
+    h += `<rect x="65" y="412" width="950" height="198" fill="#f6eee4" stroke="#1e293b" stroke-width="3"/>`;
+    [[185, 55], [350, 92], [548, 94], [748, 60]].forEach(([x, w]) => {
+      h += `<rect x="${x}" y="95" width="${w}" height="247" rx="4" fill="#e2e8f0" stroke="#94a3b8"/>`;
+    });
+    h += `<rect x="776" y="400" width="26" height="24" rx="3" fill="#1e293b"/>`;
+    h += `<rect x="838" y="428" width="110" height="84" rx="5" fill="rgba(2,132,199,0.14)" stroke="#0284c7" stroke-width="2"/>`;
+    h += `<text x="893" y="474" text-anchor="middle" font-size="11" font-weight="800" fill="#0284c7">STAIRS UP</text>`;
+    h += `<text x="618" y="638" text-anchor="middle" font-size="12" font-weight="800" fill="#d97706">▲ MAIN ENTRANCE ▲</text>`;
+  } else {
+    h += `<rect x="80" y="110" width="920" height="455" fill="#f8fafc" stroke="#1e293b" stroke-width="3"/>`;
+    h += `<rect x="865" y="240" width="105" height="145" rx="5" fill="rgba(2,132,199,0.14)" stroke="#0284c7" stroke-width="2"/>`;
+    h += `<text x="917" y="316" text-anchor="middle" font-size="11" font-weight="800" fill="#0284c7">STAIRS</text>`;
+  }
+
+  // Topology edges
+  for (const e of state.topology.edges || []) {
+    const cu = camById[e.u], cv = camById[e.v];
+    if (!cu || !cv || cu.floor !== floor || cv.floor !== floor) continue;
+    h += `<line x1="${cu.x}" y1="${cu.y}" x2="${cv.x}" y2="${cv.y}" stroke="#cbd5e1" stroke-width="2"/>`;
+  }
+
+  // Highlight selected shopper's consecutive trajectory on this floor
+  for (let i = 0; i < pathCams.length - 1; i++) {
+    const cu = camById[pathCams[i]], cv = camById[pathCams[i + 1]];
+    if (cu && cv && cu.floor === floor && cv.floor === floor) {
+      h += `<line x1="${cu.x}" y1="${cu.y}" x2="${cv.x}" y2="${cv.y}" stroke="#2563eb" stroke-width="5" stroke-dasharray="9 5"/>`;
+    }
+  }
+
+  // Camera nodes sized subtly by traffic + numbered hop badges
+  for (const c of cams) {
+    const cnt = camTraffic[c.id] || 0;
+    const heatR = 20 + Math.round(16 * (cnt / maxTr));
+    const inPath = pathSet.has(c.id);
+    if (cnt > 0) {
+      h += `<circle cx="${c.x}" cy="${c.y}" r="${heatR}" fill="rgba(37,99,235,0.12)"/>`;
+    }
+    h += `<circle cx="${c.x}" cy="${c.y}" r="19" fill="${inPath ? "#2563eb" : "#fff"}" stroke="${inPath ? "#1d4ed8" : c.accent}" stroke-width="3"/>`;
+    h += `<text x="${c.x}" y="${c.y + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${inPath ? "#fff" : "#0f172a"}">${c.id}</text>`;
+    h += `<text x="${c.x}" y="${c.y + 33}" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${c.short}${cnt ? ` (${cnt})` : ""}</text>`;
+  }
+
+  svg.innerHTML = h;
+}
+
+init();

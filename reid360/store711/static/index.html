@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>711 Super Store — 30-Min Re-ID Pipeline &amp; Annotation Studio</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-left">
+      <div class="brand">
+        <span class="brand-mark">711</span>
+        <div>
+          <div class="brand-title">ReID-360 · 711 Store Studio</div>
+          <div class="brand-sub">20 Cameras · 2 Floors · Rev 4.0 Topology · Non-Destructive (F:\711_pipeline)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tb-tabs">
+      <button class="tab-btn active" data-tab="monitor">1. Live Pipeline Monitor</button>
+      <button class="tab-btn" data-tab="annotate">2. Verify &amp; Annotate <span class="tab-pill" id="tab-id-pill">0</span></button>
+      <button class="tab-btn" data-tab="analytics">3. 2-Floor Store Journeys</button>
+    </div>
+
+    <div class="tb-right">
+      <span class="pill pill-slate" id="hdr-stage">IDLE</span>
+      <span class="mono-xs" id="hdr-gpu">GPU Ready</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- ==================== TAB 1: LIVE PIPELINE MONITOR ==================== -->
+    <section class="panel active" id="tab-monitor">
+      <div class="mon-top">
+        <!-- Left: Live Preview + Controls -->
+        <div class="card preview-card">
+          <div class="card-head">
+            <div>
+              <h2>Live YOLO26l + BoT-SORT Feed</h2>
+              <p class="muted" id="prev-caption">Ready to process 30 min (20:00–20:30) across 20 cameras</p>
+            </div>
+            <div class="ctrl-row">
+              <select id="cfg-duration" class="sel" title="Slice duration">
+                <option value="1800" selected>30 Minutes (20:00–20:30)</option>
+                <option value="900">15 Minutes (20:00–20:15)</option>
+                <option value="300">5 Minutes (Quick Test)</option>
+              </select>
+              <select id="cfg-model" class="sel" title="Stage 2 Re-ID Backbone">
+                <option value="transreid_ssl_vit_base_ics" selected>TransReID-SSL ViT-B/16 (#1)</option>
+                <option value="osnet_ain_x1_0">OSNet AIN-x1.0 (Fastest)</option>
+              </select>
+              <button id="btn-start" class="btn btn-navy">▶ Start 30-Min Pipeline</button>
+              <button id="btn-pause" class="btn btn-outline" style="display:none">⏸ Pause</button>
+              <button id="btn-stop" class="btn btn-danger" style="display:none">■ Stop</button>
+            </div>
+          </div>
+
+          <div class="preview-box">
+            <img id="live-preview-img" src="/api/preview?v=0" alt="Live camera preview" />
+          </div>
+
+          <!-- 3-Stage Stepper + Overall Bar -->
+          <div class="stepper">
+            <div class="step" id="st-1"><span>1</span> YOLO26l + BoT-SORT (20 Cams)</div>
+            <div class="step" id="st-2"><span>2</span> TransReID-SSL Embeddings</div>
+            <div class="step" id="st-3"><span>3</span> Rev 4.0 Topology Clustering</div>
+          </div>
+
+          <div class="overall-bar-wrap">
+            <div class="bar-meta">
+              <strong id="overall-label">0 / 20 cameras finished (0%)</strong>
+              <span class="mono-xs" id="overall-eta">ETA: —</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="overall-fill" style="width:0%"></div></div>
+          </div>
+
+          <div class="kpi-strip">
+            <div class="mini-kpi"><div class="mk-lbl">RAW TRACKLETS</div><div class="mk-val" id="mk-raw">0</div></div>
+            <div class="mini-kpi"><div class="mk-lbl">GLOBAL IDs</div><div class="mk-val" id="mk-clusters">—</div></div>
+            <div class="mini-kpi"><div class="mk-lbl">DISTINCT SHOPPERS</div><div class="mk-val mk-green" id="mk-shoppers">—</div></div>
+            <div class="mini-kpi"><div class="mk-lbl">CROSS-FLOOR (GF↔F1)</div><div class="mk-val mk-blue" id="mk-cross">—</div></div>
+          </div>
+        </div>
+
+        <!-- Right: 20-Camera Matrix + Live Console -->
+        <div class="mon-right">
+          <div class="card">
+            <div class="card-head">
+              <h3>20-Camera Checkpoint Matrix</h3>
+              <button id="btn-recluster-early" class="btn btn-outline btn-xs" title="Cluster completed cameras now">⚡ Cluster Completed Now</button>
+            </div>
+            <div class="cam-matrix" id="cam-matrix"></div>
+          </div>
+
+          <div class="card log-card">
+            <div class="card-head">
+              <h3>Pipeline Activity Log</h3>
+              <span class="mono-xs" id="vram-label">VRAM: 0 MB</span>
+            </div>
+            <div class="log-box" id="log-box"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: VERIFY & ANNOTATE ==================== -->
+    <section class="panel" id="tab-annotate">
+      <div class="ann-toolbar card">
+        <div class="ann-counts">
+          <div class="cnt-pill"><span class="cnt-lbl">Raw BoT-SORT</span><strong id="ac-raw">0</strong></div>
+          <div class="cnt-pill"><span class="cnt-lbl">Global Clusters</span><strong id="ac-total">0</strong></div>
+          <div class="cnt-pill cnt-green"><span class="cnt-lbl">Distinct Shoppers (Est.)</span><strong id="ac-shoppers">0</strong></div>
+          <div class="cnt-pill cnt-blue"><span class="cnt-lbl">Confirmed ✓</span><strong id="ac-confirmed">0</strong></div>
+          <div class="cnt-pill cnt-amber"><span class="cnt-lbl">Staff / Mannequin</span><strong id="ac-excl">0</strong></div>
+        </div>
+
+        <div class="ann-controls">
+          <select id="ann-filter" class="sel">
+            <option value="all">All Identities</option>
+            <option value="unverified">Unverified Only</option>
+            <option value="multicam">Multi-Camera (2+ Cams)</option>
+            <option value="crossfloor">Cross-Floor (GF ↔ F1)</option>
+            <option value="shopper">Confirmed Shoppers</option>
+            <option value="staff">Staff</option>
+            <option value="mannequin">Mannequins / Noise</option>
+          </select>
+          <div class="thresh-box">
+            <span class="muted-xs">Re-ID Thresh:</span>
+            <input id="recluster-thresh" type="range" min="0.50" max="0.80" step="0.01" value="0.65" />
+            <span class="mono-xs" id="recluster-thresh-val">0.65</span>
+            <label class="chk-inline"><input type="checkbox" id="recluster-topo" checked /> Topo</label>
+            <button id="btn-recluster" class="btn btn-outline btn-xs">Re-Cluster</button>
+          </div>
+          <a href="/api/gt/export/json" class="btn btn-navy btn-xs" download>⬇ Export Verified GT JSON</a>
+        </div>
+      </div>
+
+      <div class="ann-body">
+        <aside class="card ann-list-col">
+          <input id="ann-search" class="search-input" type="text" placeholder="Search P-0001 or cam (e.g. c02)..." />
+          <div class="cluster-list" id="cluster-list"></div>
+        </aside>
+
+        <div class="card ann-detail-col" id="ann-detail">
+          <div class="empty-msg">Run the 30-minute pipeline (or click "Cluster Completed Now" after 2+ cameras finish) to inspect &amp; verify shopper identities here.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 2-FLOOR STORE ANALYTICS ==================== -->
+    <section class="panel" id="tab-analytics">
+      <div class="ana-grid">
+        <div class="card ana-maps">
+          <div class="card-head">
+            <div>
+              <h2>711 Super Store — Live 2-Floor Shopper Journey &amp; Traffic Map (Rev 4.0)</h2>
+              <p class="muted" id="ana-journey-sub">Select any shopper on the right to animate their exact multi-camera path across Ground &amp; First Floor.</p>
+            </div>
+            <span class="pill pill-blue" id="ana-floor-stats">GF: 0 · F1: 0 · Both: 0</span>
+          </div>
+          <div class="two-floors">
+            <div class="fl-box">
+              <div class="fl-head">GROUND FLOOR (15 Cameras · Stairs RIGHT · Counters/Bakery LEFT)</div>
+              <svg id="ana-svg-gf" viewBox="0 0 1080 660"></svg>
+            </div>
+            <div class="fl-box">
+              <div class="fl-head">FIRST FLOOR (5 Cameras · c02 Close · c04 Back-to-Stairs · c05 Far · c01/c06 Left Wing)</div>
+              <svg id="ana-svg-f1" viewBox="0 0 1080 660"></svg>
+            </div>
+          </div>
+        </div>
+
+        <aside class="card ana-side">
+          <div class="card-head">
+            <h3>Multi-Camera Shoppers</h3>
+            <span class="pill pill-slate" id="ana-multi-cnt">0</span>
+          </div>
+          <div class="ana-shopper-list" id="ana-shopper-list"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" style="display:none"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
