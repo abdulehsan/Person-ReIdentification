@@ -48,6 +48,70 @@ def _time_gap(a0: float, a1: float, b0: float, b1: float) -> float:
     return 0.0
 
 
+# Camera pairs with TRUE physically overlapping FOV pixels (where 1 person can
+# legitimately be visible in BOTH cameras at the exact same second).
+# All other camera pairs CANNOT contain the same person simultaneously!
+OVERLAPPING_FOV_PAIRS: Set[Tuple[str, str]] = {
+    tuple(sorted(p))
+    for p in [
+        ("c02", "c05"),
+        ("c04", "c05"),
+        ("c07", "c20"),
+        ("c18", "c19"),
+        ("c03", "c19"),
+        ("c09", "c10"),
+        ("c10", "c11"),
+        ("c12", "c13"),
+        ("c14", "c16"),
+        ("c15", "c16"),
+        ("c17", "c09"),
+        ("c17", "c12"),
+        ("c17", "c14"),
+        ("c17", "c18"),
+        ("c09", "c12"),
+        ("c12", "c14"),
+    ]
+}
+
+
+def _violates_physics(
+    ta: Dict,
+    tb: Dict,
+    hop_map: Dict[Tuple[str, str], int],
+) -> bool:
+    """Return True if tracklets ta and tb CANNOT physically be the same person."""
+    ca, cb = ta["cam_id"], tb["cam_id"]
+    s0a, s1a = ta["start_sec"], ta["end_sec"]
+    s0b, s1b = tb["start_sec"], tb["end_sec"]
+
+    # 1. Same camera: cannot overlap in time (> 2.0s)
+    if ca == cb:
+        return _intervals_overlap(s0a, s1a, s0b, s1b, tol=2.0)
+
+    pair = (ca, cb) if ca < cb else (cb, ca)
+    hop = hop_map.get((ca, cb), 99)
+
+    # 2. Overlapping FOV pairs: simultaneous visibility IS physically valid!
+    if pair in OVERLAPPING_FOV_PAIRS:
+        return False
+
+    # 3. Non-overlapping cameras: NEVER allowed to overlap in time (> 1.5s)!
+    if _intervals_overlap(s0a, s1a, s0b, s1b, tol=1.5):
+        return True
+
+    # 4. Minimum physical walking time based on Rev 4.0 graph hop distance & floor change
+    gap = _time_gap(s0a, s1a, s0b, s1b)
+    cross_floor = int(ta.get("floor", 0)) != int(tb.get("floor", 0))
+    if hop == 1:
+        min_walk = 2.0 if cross_floor else 0.0  # stairs c18 <-> c02 takes >= 2s
+    elif hop == 2:
+        min_walk = 5.0 if cross_floor else 3.5
+    else:
+        min_walk = max(8.0, hop * 4.5) + (4.0 if cross_floor else 0.0)
+
+    return gap < min_walk
+
+
 class Store711Clusterer:
     """Runs Stage 2 (TransReID-SSL embeddings) and Stage 3 (Rev 4.0 Topology clustering)."""
 
@@ -55,7 +119,7 @@ class Store711Clusterer:
         self,
         slice_name: str = "slice_30m",
         model_name: str = "transreid_ssl_vit_base_ics",
-        reid_threshold: float = 0.65,
+        reid_threshold: float = 0.72,
         topology_gating: bool = True,
     ) -> None:
         self.slice_name = slice_name
@@ -193,57 +257,61 @@ class Store711Clusterer:
         # Full centered cosine similarity matrix [N, N]
         sim_mat = np.clip(ec @ ec.T, -1.0, 1.0)
 
-        # Collect feasible candidate edges (i, j) with topology prior (NumPy-vectorized prefilter!)
-        min_sim = thresh - 0.04
+        # Collect feasible candidate edges (i, j) with strict physics + topology gating
+        min_sim = thresh - 0.03
         ii, jj = np.where(np.triu(sim_mat, k=1) >= min_sim)
         edges: List[Tuple[float, float, int, int, int]] = []
         for i_np, j_np in zip(ii, jj):
             i, j = int(i_np), int(j_np)
             ti = tracklets[i]
             tj = tracklets[j]
+
+            # Hard physical exclusion (simultaneous in non-overlapping cams OR impossible teleport speed!)
+            if _violates_physics(ti, tj, hop_map):
+                continue
+
             ci, s0i, s1i = ti["cam_id"], ti["start_sec"], ti["end_sec"]
             cj, s0j, s1j = tj["cam_id"], tj["start_sec"], tj["end_sec"]
             raw_sim = float(sim_mat[i, j])
-
-            # Hard cannot-link: overlapping time in the exact same camera
-            if ci == cj and _intervals_overlap(s0i, s1i, s0j, s1j, tol=2.5):
-                continue
-
             gap = _time_gap(s0i, s1i, s0j, s1j)
             hop = 0 if ci == cj else hop_map.get((ci, cj), 99)
 
             if use_topo:
                 if hop == 0:
-                    if gap > 240.0:
+                    # Same-camera re-entry / occlusion recovery
+                    if gap > 90.0:
                         continue
                     req = thresh
-                    score = raw_sim + 0.02
+                    score = raw_sim + 0.015
                 elif hop == 1:
-                    if gap > 300.0:
+                    # Direct 1-hop physical neighbor (overlapping FOV or direct walkway/stairs)
+                    if gap > 100.0:
                         continue
-                    req = thresh - 0.035
-                    score = raw_sim + 0.04
+                    req = thresh - 0.025
+                    score = raw_sim + 0.035
                 elif hop == 2:
-                    if gap > 420.0:
+                    # 2-hop neighbor (in case person skipped 1 intermediate cam)
+                    if gap > 120.0:
                         continue
-                    req = thresh + 0.025
+                    req = thresh + 0.03
                     score = raw_sim
                 else:
-                    if gap < hop * 2.0 or gap > 600.0:
-                        continue
-                    req = thresh + 0.08
-                    score = raw_sim - 0.03
+                    # Disallow direct 3+ hop teleports! Shoppers chain via 1-hop/2-hop paths.
+                    continue
             else:
+                if gap > 180.0:
+                    continue
                 req = thresh
                 score = raw_sim
 
             if raw_sim >= req:
                 edges.append((score, raw_sim, i, j, hop))
 
-        # Sort strongest matches first & merge with safe cluster-level conflict checking
+        # Sort strongest matches first & merge with strict cluster-wide physics + purity guards
         edges.sort(key=lambda x: -x[0])
         parent = list(range(n))
         members: Dict[int, List[int]] = {i: [i] for i in range(n)}
+        protos: Dict[int, np.ndarray] = {i: ec[i].copy() for i in range(n)}
 
         def find(x: int) -> int:
             while parent[x] != x:
@@ -256,15 +324,18 @@ class Store711Clusterer:
             if ri == rj:
                 continue
             mi, mj = members[ri], members[rj]
-            # Verify no same-camera time conflict & reasonable average similarity (prevents snowballing)
+
+            # 1. Prototype agreement guard (stops transitive drift!)
+            proto_sim = float(np.dot(protos[ri], protos[rj]))
+            if proto_sim < (thresh - 0.04):
+                continue
+
+            # 2. Cluster-wide physical consistency: EVERY pair across clusters must obey physics!
             conflict = False
             for a in mi:
                 ta = tracklets[a]
                 for b in mj:
-                    tb = tracklets[b]
-                    if ta["cam_id"] == tb["cam_id"] and _intervals_overlap(
-                        ta["start_sec"], ta["end_sec"], tb["start_sec"], tb["end_sec"], tol=2.5
-                    ):
+                    if _violates_physics(ta, tracklets[b], hop_map):
                         conflict = True
                         break
                 if conflict:
@@ -272,14 +343,18 @@ class Store711Clusterer:
             if conflict:
                 continue
 
+            # 3. Complete-linkage / low-percentile purity guard (prevents lookalike snowballing)
             sub_sims = sim_mat[np.ix_(mi, mj)]
-            if float(np.mean(sub_sims)) < (thresh - 0.05):
+            if float(np.mean(sub_sims)) < (thresh - 0.04) or float(np.percentile(sub_sims, 15)) < (thresh - 0.12):
                 continue
 
             # Merge rj into ri
             parent[rj] = ri
             members[ri].extend(mj)
             del members[rj]
+            del protos[rj]
+            new_p = np.mean(ec[members[ri]], axis=0)
+            protos[ri] = new_p / max(float(np.linalg.norm(new_p)), 1e-12)
 
         # Build clean cluster objects sorted by multi-camera richness & earliest entry time
         raw_groups = list(members.values())
