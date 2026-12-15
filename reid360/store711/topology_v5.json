@@ -1,0 +1,684 @@
+{
+  "version": "5.0",
+  "store_name": "711 MaxBachat Super Store",
+  "recording_date": "14/11/2026",
+  "recording_window": "20:00 - 22:00",
+  "corrections_applied": [
+    "c03 FOV oriented directly toward Express Counter & Main Street Entrance",
+    "c19 placed behind staircase underside looking straight down wood-plank corridor into c03 & c07",
+    "c07 (Counters 1 & 2) aligned straight down corridor from c19",
+    "c14, c16, c15 unified into Aisle 3 (3 parallel grocery aisles total)",
+    "Ground Floor orientation corrected: Stairs (c18, c19) & c17 on RIGHT; Counters (c07) & Dolphin Bakery (c20) on LEFT of entrance",
+    "Ground Floor c17 & c18 mounted back-to-back on the SAME pillar (c17 looking LEFT down aisles, c18 looking RIGHT into stairs)",
+    "First Floor camera angles verified from frames: Stairs RIGHT, c02 close to stairs/cosmetics, c05 far looking up into c02, c04 back-to-stairs facing LEFT into Toys/Jewelry & Left Wing (c01, c06)",
+    "Rev 5.0 non-mirrored Ground Floor handedness verified: East c17 cross-walkway runs NORTH to Back-Right c08 (Drinks); 3 horizontal parallel aisles branch WEST (South=Aisle 1 c09..11, Center=Aisle 2 c12..13, North=Aisle 3 c14..15 beside c08)"
+  ],
+  "needs_owner_verification": [],
+  "adjacency": {
+    "c01": [
+      "c04",
+      "c06"
+    ],
+    "c02": [
+      "c18",
+      "c05"
+    ],
+    "c03": [
+      "c18",
+      "c19",
+      "c07"
+    ],
+    "c04": [
+      "c05",
+      "c01",
+      "c06"
+    ],
+    "c05": [
+      "c02",
+      "c04"
+    ],
+    "c06": [
+      "c01",
+      "c04"
+    ],
+    "c07": [
+      "c19",
+      "c03",
+      "c20",
+      "c09",
+      "c17"
+    ],
+    "c08": [
+      "c17",
+      "c14"
+    ],
+    "c09": [
+      "c17",
+      "c07",
+      "c12",
+      "c10"
+    ],
+    "c10": [
+      "c09",
+      "c11"
+    ],
+    "c11": [
+      "c10",
+      "c13"
+    ],
+    "c12": [
+      "c17",
+      "c09",
+      "c14",
+      "c13"
+    ],
+    "c13": [
+      "c12",
+      "c11",
+      "c15"
+    ],
+    "c14": [
+      "c17",
+      "c12",
+      "c08",
+      "c16"
+    ],
+    "c15": [
+      "c16",
+      "c13"
+    ],
+    "c16": [
+      "c14",
+      "c15"
+    ],
+    "c17": [
+      "c18",
+      "c07",
+      "c09",
+      "c12",
+      "c14",
+      "c08"
+    ],
+    "c18": [
+      "c02",
+      "c19",
+      "c17",
+      "c03"
+    ],
+    "c19": [
+      "c18",
+      "c03",
+      "c07"
+    ],
+    "c20": [
+      "c07"
+    ]
+  },
+  "edges": [
+    {
+      "u": "c02",
+      "v": "c18",
+      "type": "stairs"
+    },
+    {
+      "u": "c02",
+      "v": "c05",
+      "type": "proven"
+    },
+    {
+      "u": "c04",
+      "v": "c05",
+      "type": "proven"
+    },
+    {
+      "u": "c04",
+      "v": "c01",
+      "type": "proven"
+    },
+    {
+      "u": "c04",
+      "v": "c06",
+      "type": "proven"
+    },
+    {
+      "u": "c01",
+      "v": "c06",
+      "type": "proven"
+    },
+    {
+      "u": "c19",
+      "v": "c18",
+      "type": "proven"
+    },
+    {
+      "u": "c19",
+      "v": "c03",
+      "type": "proven"
+    },
+    {
+      "u": "c19",
+      "v": "c07",
+      "type": "proven"
+    },
+    {
+      "u": "c18",
+      "v": "c17",
+      "type": "proven"
+    },
+    {
+      "u": "c18",
+      "v": "c03",
+      "type": "proven"
+    },
+    {
+      "u": "c03",
+      "v": "c07",
+      "type": "proven"
+    },
+    {
+      "u": "c07",
+      "v": "c20",
+      "type": "proven"
+    },
+    {
+      "u": "c07",
+      "v": "c09",
+      "type": "proven"
+    },
+    {
+      "u": "c07",
+      "v": "c17",
+      "type": "proven"
+    },
+    {
+      "u": "c17",
+      "v": "c09",
+      "type": "proven"
+    },
+    {
+      "u": "c17",
+      "v": "c12",
+      "type": "proven"
+    },
+    {
+      "u": "c17",
+      "v": "c14",
+      "type": "proven"
+    },
+    {
+      "u": "c17",
+      "v": "c08",
+      "type": "proven"
+    },
+    {
+      "u": "c08",
+      "v": "c14",
+      "type": "proven"
+    },
+    {
+      "u": "c09",
+      "v": "c12",
+      "type": "proven"
+    },
+    {
+      "u": "c09",
+      "v": "c10",
+      "type": "proven"
+    },
+    {
+      "u": "c10",
+      "v": "c11",
+      "type": "proven"
+    },
+    {
+      "u": "c11",
+      "v": "c13",
+      "type": "proven"
+    },
+    {
+      "u": "c12",
+      "v": "c14",
+      "type": "proven"
+    },
+    {
+      "u": "c12",
+      "v": "c13",
+      "type": "proven"
+    },
+    {
+      "u": "c13",
+      "v": "c15",
+      "type": "proven"
+    },
+    {
+      "u": "c14",
+      "v": "c16",
+      "type": "proven"
+    },
+    {
+      "u": "c16",
+      "v": "c15",
+      "type": "proven"
+    }
+  ],
+  "cameras": [
+    {
+      "id": "c02",
+      "file_stem": "c02_cosmetics_island",
+      "short": "Cosmetics Island",
+      "label": "Cosmetics Island (Close to Stairs \u2014 Upper Right)",
+      "floor": 1,
+      "zone": "First Floor \u2014 Stair Landing Close (Right)",
+      "x": 775,
+      "y": 215,
+      "yaw_deg": -155,
+      "fov_deg": 64,
+      "radius": 185,
+      "accent": "#2563eb",
+      "verified": "confirmed",
+      "proof": "Close to top of c18 staircase on the RIGHT (stainless stair railing visible right on right edge of frame). Looks closely across curved Cosmetics Island toward CONATURAL back wall. Overlaps c05.",
+      "neighbors": [
+        "c18",
+        "c05"
+      ]
+    },
+    {
+      "id": "c04",
+      "file_stem": "c04_toys_plush_aisle",
+      "short": "Toys & Jewelry",
+      "label": "Toys & Jewelry (Back to Stairs, Facing Left)",
+      "floor": 1,
+      "zone": "First Floor \u2014 Mid-Right (Back to Stairs -> Facing Left)",
+      "x": 755,
+      "y": 355,
+      "yaw_deg": 178,
+      "fov_deg": 66,
+      "radius": 235,
+      "accent": "#7c3aed",
+      "verified": "confirmed",
+      "proof": "Mounted with the RIGHT-side staircase behind its back, looking straight LEFT across the front face of White Tiger, Brown Lion, Jewellery racks & Orange Toys display toward Left Wing (c01 & c06).",
+      "neighbors": [
+        "c05",
+        "c01",
+        "c06"
+      ]
+    },
+    {
+      "id": "c05",
+      "file_stem": "c05_apparel_floor",
+      "short": "Cosmetics & Tiger",
+      "label": "Cosmetics Aisle & Tigers (Far View -> Looking into c02)",
+      "floor": 1,
+      "zone": "First Floor \u2014 Lower-Right (Far View into Cosmetics)",
+      "x": 715,
+      "y": 505,
+      "yaw_deg": -82,
+      "fov_deg": 58,
+      "radius": 255,
+      "accent": "#4f46e5",
+      "verified": "confirmed",
+      "proof": "Positioned FAR from CONATURAL back wall, looking straight UP past White Tiger & Brown Lion racks (shared with c04) all the way into c02 Cosmetics Island & CONATURAL wall.",
+      "neighbors": [
+        "c02",
+        "c04"
+      ]
+    },
+    {
+      "id": "c01",
+      "file_stem": "c01_counter7",
+      "short": "Counter 7",
+      "label": "Counter 7 (Sunglasses, Jewelry & Toys \u2014 Left Wing)",
+      "floor": 1,
+      "zone": "First Floor \u2014 Left Wing (After 2nd Left Turn)",
+      "x": 340,
+      "y": 330,
+      "yaw_deg": -25,
+      "fov_deg": 64,
+      "radius": 170,
+      "accent": "#0d9488",
+      "verified": "confirmed",
+      "proof": "Confirmed on First Floor Left Wing (up stairs -> 1st left -> 2nd left). Shows red COUNTER - 7 sign, Toys display & Jewelry cart. Not directly connected to c02.",
+      "neighbors": [
+        "c04",
+        "c06"
+      ]
+    },
+    {
+      "id": "c06",
+      "file_stem": "c06_bags_accessories",
+      "short": "Garments Floor",
+      "label": "Garments, Kurtis, Suiting & Suitcases (Left Wing)",
+      "floor": 1,
+      "zone": "First Floor \u2014 Front-Left Wing (After 2nd Left Turn)",
+      "x": 215,
+      "y": 480,
+      "yaw_deg": -30,
+      "fov_deg": 64,
+      "radius": 175,
+      "accent": "#0f766e",
+      "verified": "confirmed",
+      "proof": "Confirmed on First Floor Left Wing beside c01 (up stairs -> 1st left -> 2nd left). Shows ladies kurtis, fabric bolts, Jockey stand & suitcases.",
+      "neighbors": [
+        "c01",
+        "c04"
+      ]
+    },
+    {
+      "id": "c19",
+      "file_stem": "c19_staircase_lobby",
+      "short": "Behind Stairs Lobby",
+      "label": "Behind Stairs & Mobile Shop Corridor (Right Side)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Behind Stairs (Right) & Front Corridor",
+      "x": 965,
+      "y": 555,
+      "yaw_deg": 180,
+      "fov_deg": 46,
+      "radius": 325,
+      "accent": "#0284c7",
+      "verified": "confirmed",
+      "proof": "Mounted behind/under staircase on the RIGHT side, pointing STRAIGHT LEFT down the wood-plank lobby past Express Counter (c03) straight toward Counters 1 & 2 (c07).",
+      "neighbors": [
+        "c18",
+        "c03",
+        "c07"
+      ]
+    },
+    {
+      "id": "c18",
+      "file_stem": "c18_stairs_petcare",
+      "short": "Staircase & PetCare",
+      "label": "Main Staircase & Mobile Shop (Shared Pillar -> Facing Stairs East)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Shared Pillar with c17 (Facing Stairs Right)",
+      "x": 802,
+      "y": 472,
+      "yaw_deg": 12,
+      "fov_deg": 64,
+      "radius": 148,
+      "accent": "#0369a1",
+      "verified": "confirmed",
+      "proof": "Installed on the SAME pillar as c17, facing RIGHT/EAST into the front steps of the staircase going up to First Floor c02, Gree AC, Surf Excel stand (left), 2 mannequins & Mobile Shop (right).",
+      "neighbors": [
+        "c02",
+        "c19",
+        "c17",
+        "c03"
+      ]
+    },
+    {
+      "id": "c03",
+      "file_stem": "c03_express_counter",
+      "short": "Express Counter",
+      "label": "Express Counter & Main Entrance Glass (Center)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Express Counter & Entrance",
+      "x": 585,
+      "y": 480,
+      "yaw_deg": 86,
+      "fov_deg": 68,
+      "radius": 108,
+      "accent": "#dc2626",
+      "verified": "confirmed",
+      "proof": "FOV points DIRECTLY onto Express Counter, curved wooden reception desk, blue chair & main street glass ENTER doors. Directly visible along c19 corridor sightline.",
+      "neighbors": [
+        "c18",
+        "c19",
+        "c07"
+      ]
+    },
+    {
+      "id": "c07",
+      "file_stem": "c07_counters_8_9",
+      "short": "Counters 1 & 2",
+      "label": "Checkout Counter 1 & Counter 2 (Left of Entrance)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Main Checkout Lanes (Left)",
+      "x": 355,
+      "y": 555,
+      "yaw_deg": -25,
+      "fov_deg": 62,
+      "radius": 155,
+      "accent": "#ea580c",
+      "verified": "confirmed",
+      "proof": "On the LEFT of the main entrance, aligned straight ahead of c19 lobby corridor. Shows red COUNTER - 1 & green COUNTER - 2, directly overlapping c20 Dolphin Bakery.",
+      "neighbors": [
+        "c19",
+        "c03",
+        "c20",
+        "c09",
+        "c17"
+      ]
+    },
+    {
+      "id": "c20",
+      "file_stem": "c20_front_display_hall",
+      "short": "Dolphin Bakery",
+      "label": "Dolphin Sweets & Bakery Hall (Far Left of Entrance)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Bakery & Dry Fruits (Far Left)",
+      "x": 155,
+      "y": 555,
+      "yaw_deg": -25,
+      "fov_deg": 62,
+      "radius": 155,
+      "accent": "#be185d",
+      "verified": "confirmed",
+      "proof": "Confirmed on the far LEFT of the entrance right beside Counters 1 & 2 (c07). Directly shows c07 Yellow Lay's rack, blue Treat freezer & orange-polo cashier.",
+      "neighbors": [
+        "c07"
+      ]
+    },
+    {
+      "id": "c17",
+      "file_stem": "c17_detergent_walkway",
+      "short": "East Cross-Walkway",
+      "label": "East Grocery Cross-Walkway (Shared Pillar -> Looking North to c08)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 East Walkway (Stairs Right, Aisles Left -> c08 Back-Right)",
+      "x": 802,
+      "y": 392,
+      "yaw_deg": -90,
+      "fov_deg": 48,
+      "radius": 285,
+      "accent": "#0891b2",
+      "verified": "confirmed",
+      "proof": "Mounted on the SAME pillar as c18, looking straight NORTH (back into store): Stairs + Gree AC + Surf Excel on RIGHT (East), Aisles 1/2/3 opening to LEFT (West), Wall's freezer + Drinks (c08) straight ahead at Back-Right!",
+      "neighbors": [
+        "c18",
+        "c07",
+        "c09",
+        "c12",
+        "c14",
+        "c08"
+      ]
+    },
+    {
+      "id": "c08",
+      "file_stem": "c08_drinks_chillers",
+      "short": "Drinks & Frozen",
+      "label": "Drinks, Juices, Frozen & Water Chillers (Back-Right Corner)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Back-Right Corner (North-East, Next to c14 & c17)",
+      "x": 802,
+      "y": 98,
+      "yaw_deg": 94,
+      "fov_deg": 60,
+      "radius": 165,
+      "accent": "#0284c7",
+      "verified": "confirmed",
+      "proof": "Verified at the BACK-RIGHT (North-East) end of c17 walkway, looking SOUTH back down c17 (red floor footprints). Top-right of frame shows Spices/Sauces sign right beside Aisle 3 Front (c14)!",
+      "neighbors": [
+        "c17",
+        "c14"
+      ]
+    },
+    {
+      "id": "c09",
+      "file_stem": "c09_snacks_promo_aisle",
+      "short": "Aisle 1 Front",
+      "label": "Aisle 1 Front: Dish Wash & Detergent (South Aisle)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 1 (South \u00b7 DishWash / Detergent)",
+      "x": 690,
+      "y": 352,
+      "yaw_deg": 180,
+      "fov_deg": 50,
+      "radius": 150,
+      "accent": "#059669",
+      "verified": "proven",
+      "proof": "Front (East) entry of Aisle 1 facing WEST. Aisle 2 (c12 Dove/Lotions) sits directly on its RIGHT (North). Overlaps c10 & c12.",
+      "neighbors": [
+        "c17",
+        "c07",
+        "c12",
+        "c10"
+      ]
+    },
+    {
+      "id": "c10",
+      "file_stem": "c10_household_aisle",
+      "short": "Aisle 1 Mid",
+      "label": "Aisle 1 Mid (Facing East: Surf & Max)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 1 (South \u00b7 DishWash / Detergent)",
+      "x": 425,
+      "y": 352,
+      "yaw_deg": 0,
+      "fov_deg": 48,
+      "radius": 140,
+      "accent": "#10b981",
+      "verified": "proven",
+      "proof": "Same aisle as c09 (same brown-waistcoat shopper) and 180-deg opposite of c11 (identical Lemon Max shelf, green broom, open box & 4 white bottles).",
+      "neighbors": [
+        "c09",
+        "c11"
+      ]
+    },
+    {
+      "id": "c11",
+      "file_stem": "c11_dry_goods_aisle",
+      "short": "Aisle 1 Back",
+      "label": "Aisle 1 Back (Facing West Wall Mop Bucket)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 1 (South \u00b7 DishWash / Detergent)",
+      "x": 185,
+      "y": 352,
+      "yaw_deg": 180,
+      "fov_deg": 50,
+      "radius": 85,
+      "accent": "#34d399",
+      "verified": "proven",
+      "proof": "180-deg opposite of c10 (same green broom, open box, 4 blue-cap bottles & Lemon Max), facing the West wall red mop bucket & produce crates.",
+      "neighbors": [
+        "c10",
+        "c13"
+      ]
+    },
+    {
+      "id": "c12",
+      "file_stem": "c12_price_checker",
+      "short": "Aisle 2 Front",
+      "label": "Aisle 2 Front: Price Checker & Lotions (Center Aisle)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 2 (Center \u00b7 Personal Care)",
+      "x": 690,
+      "y": 244,
+      "yaw_deg": 180,
+      "fov_deg": 50,
+      "radius": 185,
+      "accent": "#16a34a",
+      "verified": "proven",
+      "proof": "Facing WEST down Aisle 2: Aisle 1 (c09 DishWash) is on its LEFT (South), Aisle 3 (c14 Candi/TRESemme) is on its RIGHT (North), and c13 is directly opposite at West end!",
+      "neighbors": [
+        "c17",
+        "c09",
+        "c14",
+        "c13"
+      ]
+    },
+    {
+      "id": "c13",
+      "file_stem": "c13_grocery_aisle_13",
+      "short": "Aisle 2 Back",
+      "label": "Aisle 2 Back (Facing East -> Price Checker)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 2 (Center \u00b7 Personal Care)",
+      "x": 185,
+      "y": 244,
+      "yaw_deg": 0,
+      "fov_deg": 48,
+      "radius": 185,
+      "accent": "#22c55e",
+      "verified": "proven",
+      "proof": "Exact opposite end of c12 (same woman in black abaya on wooden stool + glowing green Price Checker). Sees Aisle 1 on right and Piper's Gold (Aisle 3) on left.",
+      "neighbors": [
+        "c12",
+        "c11",
+        "c15"
+      ]
+    },
+    {
+      "id": "c14",
+      "file_stem": "c14_biscuits_candi_aisle",
+      "short": "Aisle 3 Front",
+      "label": "Aisle 3 Front: Candi & Cadbury (North Aisle, Next to c08)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 3 (North \u00b7 Biscuits / Cereals)",
+      "x": 690,
+      "y": 134,
+      "yaw_deg": 180,
+      "fov_deg": 50,
+      "radius": 150,
+      "accent": "#65a30d",
+      "verified": "confirmed",
+      "proof": "Front (East) entry of North Aisle 3 facing WEST: Aisle 2 (c12 TRESemme) is on its LEFT (South), Spices/Sauces + c08 (Drinks) sit directly on its RIGHT (North/East)!",
+      "neighbors": [
+        "c17",
+        "c12",
+        "c08",
+        "c16"
+      ]
+    },
+    {
+      "id": "c16",
+      "file_stem": "c16_toiletries_aisle",
+      "short": "Aisle 3 Mid",
+      "label": "Aisle 3 Mid (Facing East: Cocomo & Cereals)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 3 (North \u00b7 Biscuits / Cereals)",
+      "x": 425,
+      "y": 134,
+      "yaw_deg": 0,
+      "fov_deg": 48,
+      "radius": 140,
+      "accent": "#84cc16",
+      "verified": "confirmed",
+      "proof": "Same Aisle 3 as c14 & c15! Exact 180-deg opposite of c15 (same kneeling green-polo staff & abaya couple).",
+      "neighbors": [
+        "c14",
+        "c15"
+      ]
+    },
+    {
+      "id": "c15",
+      "file_stem": "c15_grocery_aisle_16",
+      "short": "Aisle 3 Back",
+      "label": "Aisle 3 Back (Facing West: Piper's Gold)",
+      "floor": 0,
+      "zone": "Ground Floor \u2014 Aisle 3 (North \u00b7 Biscuits / Cereals)",
+      "x": 185,
+      "y": 134,
+      "yaw_deg": 180,
+      "fov_deg": 50,
+      "radius": 85,
+      "accent": "#a3e635",
+      "verified": "confirmed",
+      "proof": "West end of Aisle 3 (same aisle as c14 & c16). 180-deg opposite of c16; its PIPER'S GOLD stand is visible directly over the shelf from c13 (Aisle 2 Back).",
+      "neighbors": [
+        "c16",
+        "c13"
+      ]
+    }
+  ]
+}

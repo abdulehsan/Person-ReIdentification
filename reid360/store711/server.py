@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import threading
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import torch
 from fastapi import FastAPI, HTTPException, Query, WebSocket
@@ -26,13 +26,17 @@ from pydantic import BaseModel
 
 from .clusterer import Store711Clusterer, VerifiedGTStore, prune_tracklet_outliers
 from .journey_video import render_journey_video
+from .live_annotator import LiveAnnotatorEngine
 from .config import (
     DEFAULT_DURATION_SEC,
     DEFAULT_SAMPLE_FPS,
     DEFAULT_SLICE_NAME,
+    SLICE_PRESETS,
     get_slice_paths,
+    get_slice_preset,
     load_camera_catalog,
     load_topology_v4,
+    resolve_videos_dir,
 )
 from .extractor import Store711Extractor
 
@@ -94,15 +98,113 @@ class JourneyRenderRequest(BaseModel):
     fps: int = 10
 
 
+class StartPersonRequest(BaseModel):
+    tracklet_id: str
+    role: str = "shopper"
+    note: str = ""
+
+
+class ConfirmHopRequest(BaseModel):
+    person_id: str
+    candidate_tracklet_id: str
+    anchor_tracklet_id: Optional[str] = None
+    confirmed_rank: Optional[int] = None
+    source: str = "top5"
+    cos_sim: Optional[float] = None
+    final_score: Optional[float] = None
+    stage: Optional[str] = None
+    beta: float = 0.0
+
+
+class RemoveTrackletRequest(BaseModel):
+    person_id: str
+    tracklet_id: str
+
+
+class UpdatePersonRequest(BaseModel):
+    person_id: str
+    status: Optional[str] = None
+    role: Optional[str] = None
+    note: Optional[str] = None
+
+
+class MergePersonsRequest(BaseModel):
+    target_id: str
+    source_ids: List[str]
+
+
+class WizardRegisterRequest(BaseModel):
+    tracklet_id: str
+    merge_tracklet_ids: List[str] = []
+    role: str = "shopper"
+    top1_ai_score: Optional[float] = None
+    top1_ai_pid: Optional[str] = None
+
+
+class WizardAssignRequest(BaseModel):
+    tracklet_id: str
+    person_id: str
+    merge_tracklet_ids: List[str] = []
+    anchor_tracklet_id: Optional[str] = None
+    confirmed_rank: Optional[int] = None
+    source: str = "top5"
+    cos_sim: Optional[float] = None
+    final_score: Optional[float] = None
+    stage: Optional[str] = None
+    beta: float = 0.0
+
+
+class WizardMarkRequest(BaseModel):
+    tracklet_id: str
+    status: str  # skipped | noise | pending
+
+
+class WizardRemoveCropRequest(BaseModel):
+    tracklet_id: str
+    crop_rel: str
+
+
+class WizardCamStatusRequest(BaseModel):
+    cam_id: str
+    status: str  # done | in_progress | todo
+
+
+class SingleCamExtractRequest(BaseModel):
+    sample_fps: Optional[float] = None
+    force: bool = False
+
+
+class ReviewerSwitchRequest(BaseModel):
+    reviewer: str
+
+
+class RuntimePathsRequest(BaseModel):
+    slice_name: str
+    videos_dir: Optional[str] = None
+    out_dir: Optional[str] = None
+    reviewer: Optional[str] = None
+
+
 class PipelineController:
     """Runs the 3-stage 711 store pipeline in a background worker thread with live UI state."""
 
-    def __init__(self, slice_name: str = DEFAULT_SLICE_NAME) -> None:
+    def __init__(
+        self,
+        slice_name: str = DEFAULT_SLICE_NAME,
+        videos_dir: Optional[str] = None,
+        out_dir: Optional[str] = None,
+        reviewer: Optional[str] = None,
+    ) -> None:
         self.slice_name = slice_name
-        self.paths = get_slice_paths(slice_name)
-        self.cameras = load_camera_catalog()
+        self.preset = get_slice_preset(slice_name)
+        self.videos_dir = resolve_videos_dir(slice_name, explicit_dir=videos_dir)
+        self.out_dir = out_dir
+        self.paths = get_slice_paths(slice_name, out_dir=out_dir)
+        self.cameras = load_camera_catalog(slice_name=slice_name, videos_dir=self.videos_dir)
         self.topology = load_topology_v4()
         self.gt_store = VerifiedGTStore(slice_name)
+        self.gt_store.paths = self.paths
+        self.annotator = LiveAnnotatorEngine(slice_name=slice_name, out_dir=out_dir, reviewer=reviewer)
 
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -115,8 +217,8 @@ class PipelineController:
         self.error_msg: Optional[str] = None
         self.current_cam: Optional[str] = None
         self.started_at: float = 0.0
-        self.duration_sec: int = DEFAULT_DURATION_SEC
-        self.sample_fps: float = DEFAULT_SAMPLE_FPS
+        self.duration_sec: int = int(self.preset.get("duration_sec", DEFAULT_DURATION_SEC))
+        self.sample_fps: float = float(self.preset.get("default_fps", DEFAULT_SAMPLE_FPS))
         self.reid_model: str = "transreid_ssl_vit_base_ics"
         self.reid_threshold: float = 0.65
         self.topology_gating: bool = True
@@ -124,6 +226,7 @@ class PipelineController:
         self.preview_jpeg: Optional[bytes] = None
         self.preview_ver: int = 0
         self.embed_progress: Dict = {"done": 0, "total": 0, "pct": 0.0}
+        self.single_cam_job: Dict = {"running": False, "cam_id": None, "phase": "idle", "pct": 0.0, "msg": ""}
         self.logs: List[str] = []
         self.cam_status: Dict[str, Dict] = {}
         self._init_cam_status_from_disk()
@@ -202,6 +305,75 @@ class PipelineController:
         self._worker = threading.Thread(target=self._run_all_stages, daemon=True)
         self._worker.start()
         return self.get_status()
+
+    def start_single_camera_extract(self, cam_id: str, sample_fps: Optional[float] = None, force: bool = False) -> Dict:
+        """Run YOLO26l + BoT-SORT + TransReID-SSL embeddings for ONE selected camera only."""
+        with self._lock:
+            if self.running or self.single_cam_job.get("running"):
+                raise RuntimeError("Another extraction job is already running.")
+            cam = next((c for c in self.cameras if c["cam_id"] == cam_id), None)
+            if not cam:
+                raise KeyError(f"Camera '{cam_id}' not found.")
+            if not cam.get("video_available"):
+                raise FileNotFoundError(f"Video file for {cam_id} not found in {self.videos_dir}.")
+            fps_use = float(sample_fps if sample_fps is not None else self.preset.get("default_fps", 5.0))
+            self.single_cam_job = {
+                "running": True,
+                "cam_id": cam_id,
+                "phase": "yolo_botsort",
+                "pct": 0.0,
+                "msg": f"Starting {cam_id.upper()} @ {fps_use} FPS...",
+            }
+
+        def _worker():
+            try:
+                extractor = Store711Extractor(
+                    slice_name=self.slice_name,
+                    start_sec=int(self.preset.get("start_sec", 0)),
+                    duration_sec=int(self.preset.get("duration_sec", DEFAULT_DURATION_SEC)),
+                    sample_fps=fps_use,
+                    out_dir=self.paths["base"],
+                )
+                stop_ev = threading.Event()
+                pause_ev = threading.Event()
+                if force or not extractor.is_camera_done(cam_id):
+                    res = extractor.extract_camera(
+                        cam,
+                        stop_event=stop_ev,
+                        pause_event=pause_ev,
+                        on_progress=lambda p: self.single_cam_job.update(
+                            {
+                                "phase": "yolo_botsort",
+                                "pct": round(float(p["pct"]) * 0.78, 1),
+                                "msg": f"{cam_id.upper()} YOLO+TrackTrack {p['pct']}% ({p['clock']} · {p['proc_fps']} FPS · {p['active_tracks']} tracks)",
+                            }
+                        ),
+                    )
+                    if res.get("status") != "done":
+                        raise RuntimeError("Single-camera extraction stopped early.")
+                if extractor._yolo is not None:
+                    del extractor._yolo
+                    extractor._yolo = None
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+
+                # Run Stage 2 TransReID-SSL embeddings for all completed cameras so new cam is indexed!
+                self.single_cam_job.update({"phase": "transreid", "pct": 80.0, "msg": f"Extracting TransReID-SSL embeddings for {cam_id.upper()}..."})
+                cl = Store711Clusterer(slice_name=self.slice_name, model_name="transreid_ssl_vit_base_ics")
+                cl.paths = self.paths
+                cl.run_stage2_embeddings(
+                    on_progress=lambda p: self.single_cam_job.update(
+                        {"pct": round(80.0 + float(p.get("pct", 0.0)) * 0.19, 1), "msg": f"TransReID-SSL {p.get('done',0)}/{p.get('total',0)}"}
+                    )
+                )
+                self.annotator.reload_slice_data()
+                self._init_cam_status_from_disk()
+                self.single_cam_job.update({"running": False, "phase": "done", "pct": 100.0, "msg": f"{cam_id.upper()} ready for review!"})
+            except Exception as exc:
+                self.single_cam_job.update({"running": False, "phase": "error", "msg": f"Error: {exc}"})
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return self.single_cam_job
 
     def toggle_pause(self) -> Dict:
         if not self.running:
@@ -419,7 +591,12 @@ _ctrl: Optional[PipelineController] = None
 def get_ctrl() -> PipelineController:
     global _ctrl
     if _ctrl is None:
-        _ctrl = PipelineController()
+        _ctrl = PipelineController(
+            slice_name=os.environ.get("STORE711_SLICE", DEFAULT_SLICE_NAME),
+            videos_dir=os.environ.get("STORE711_VIDEOS_DIR"),
+            out_dir=os.environ.get("STORE711_OUT_DIR"),
+            reviewer=os.environ.get("STORE711_REVIEWER"),
+        )
     return _ctrl
 
 
@@ -436,7 +613,397 @@ def api_bootstrap():
         "status": c.get_status(),
         "topology": c.topology,
         "cameras_meta": c.cameras,
+        "slice_presets": list(SLICE_PRESETS.values()),
+        "runtime": {
+            "slice_name": c.slice_name,
+            "videos_dir": c.videos_dir or "",
+            "out_dir": c.paths["base"],
+            "reviewer": c.annotator.reviewer,
+        },
+        "live_annotator": c.annotator.get_state_summary(),
     }
+
+
+@app.post("/api/runtime/switch")
+def api_runtime_switch(req: RuntimePathsRequest):
+    global _ctrl
+    if _ctrl is not None and _ctrl.running:
+        raise HTTPException(status_code=409, detail="Stop active extraction before switching slice.")
+    _ctrl = PipelineController(
+        slice_name=req.slice_name,
+        videos_dir=req.videos_dir or None,
+        out_dir=req.out_dir or None,
+        reviewer=req.reviewer or None,
+    )
+    return api_bootstrap()
+
+
+# =====================================================================
+# Live Track & Annotate Platform APIs (SRS/SDS Algorithms 1-6)
+# =====================================================================
+@app.get("/api/live/state")
+def api_live_state():
+    return get_ctrl().annotator.get_state_summary()
+
+
+@app.post("/api/live/reviewer")
+def api_live_reviewer(req: ReviewerSwitchRequest):
+    return get_ctrl().annotator.set_reviewer(req.reviewer)
+
+
+@app.post("/api/live/reload")
+def api_live_reload():
+    c = get_ctrl()
+    info = c.annotator.reload_slice_data()
+    return {"reloaded": info, "state": c.annotator.get_state_summary()}
+
+
+@app.get("/api/live/camera/{cam_id}/timeline")
+def api_live_camera_timeline(cam_id: str):
+    return get_ctrl().annotator.get_camera_timeline(cam_id)
+
+
+@app.get("/api/live/camera/{cam_id}/frame")
+def api_live_camera_frame(cam_id: str, sec: float = Query(default=0.0)):
+    return get_ctrl().annotator.get_frame_state(cam_id, sec)
+
+
+@app.post("/api/live/person/start")
+def api_live_start_person(req: StartPersonRequest):
+    try:
+        return get_ctrl().annotator.start_person(req.tracklet_id, role=req.role, note=req.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/live/person/{person_id}/candidates")
+def api_live_candidates(
+    person_id: str,
+    anchor_tracklet_id: Optional[str] = Query(default=None),
+    beta: float = Query(default=0.0),
+    gamma: float = Query(default=0.5),
+    prefilter_feasible: bool = Query(default=True),
+    max_window_sec: float = Query(default=240.0),
+    allow_same_cam: bool = Query(default=True),
+    direction: str = Query(default="forward"),
+    scope: str = Query(default="depth2"),
+):
+    try:
+        return get_ctrl().annotator.get_candidates(
+            person_id=person_id,
+            anchor_tracklet_id=anchor_tracklet_id,
+            beta=beta,
+            gamma=gamma,
+            prefilter_feasible=prefilter_feasible,
+            max_window_sec=max_window_sec,
+            allow_same_cam=allow_same_cam,
+            direction=direction,
+            scope=scope,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/live/person/confirm_hop")
+def api_live_confirm_hop(req: ConfirmHopRequest):
+    try:
+        return get_ctrl().annotator.confirm_hop(
+            person_id=req.person_id,
+            candidate_tracklet_id=req.candidate_tracklet_id,
+            anchor_tracklet_id=req.anchor_tracklet_id,
+            confirmed_rank=req.confirmed_rank,
+            source=req.source,
+            cos_sim=req.cos_sim,
+            final_score=req.final_score,
+            stage=req.stage,
+            beta=req.beta,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/person/remove_tracklet")
+def api_live_remove_tracklet(req: RemoveTrackletRequest):
+    try:
+        return get_ctrl().annotator.remove_tracklet_from_person(req.person_id, req.tracklet_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/person/update")
+def api_live_update_person(req: UpdatePersonRequest):
+    try:
+        return get_ctrl().annotator.update_person_status(
+            req.person_id, status=req.status, role=req.role, note=req.note
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.delete("/api/live/person/{person_id}")
+def api_live_delete_person(person_id: str):
+    try:
+        return get_ctrl().annotator.delete_person(person_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/person/merge")
+def api_live_merge_persons(req: MergePersonsRequest):
+    try:
+        return get_ctrl().annotator.merge_persons(req.target_id, req.source_ids)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+# =====================================================================
+# Camera-by-Camera Wizard Endpoints (Time Flow + Within-Cam BoT-SORT Merge)
+# =====================================================================
+@app.get("/api/live/camera/{cam_id}/queue")
+def api_wizard_camera_queue(
+    cam_id: str,
+    sort_mode: str = Query(default="time"),
+    filter_mode: str = Query(default="pending"),
+    min_dur: float = Query(default=0.0),
+):
+    return get_ctrl().annotator.get_camera_queue(
+        cam_id=cam_id,
+        sort_mode=sort_mode,
+        filter_mode=filter_mode,
+        min_dur=min_dur,
+    )
+
+
+@app.get("/api/live/tracklet/{tracklet_id}/matches")
+def api_wizard_tracklet_matches(
+    tracklet_id: str,
+    beta: float = Query(default=0.0),
+    gamma: float = Query(default=0.5),
+    scope: str = Query(default="depth2"),
+    prefilter_feasible: bool = Query(default=True),
+):
+    try:
+        return get_ctrl().annotator.get_tracklet_matches(
+            tracklet_id=tracklet_id,
+            beta=beta,
+            gamma=gamma,
+            scope=scope,
+            prefilter_feasible=prefilter_feasible,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/wizard/register_new")
+def api_wizard_register_new(req: WizardRegisterRequest):
+    try:
+        return get_ctrl().annotator.wizard_register_new(
+            tracklet_id=req.tracklet_id,
+            merge_tracklet_ids=req.merge_tracklet_ids,
+            role=req.role,
+            top1_ai_score=req.top1_ai_score,
+            top1_ai_pid=req.top1_ai_pid,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/wizard/assign")
+def api_wizard_assign(req: WizardAssignRequest):
+    try:
+        return get_ctrl().annotator.wizard_assign_to_subject(
+            tracklet_id=req.tracklet_id,
+            person_id=req.person_id,
+            merge_tracklet_ids=req.merge_tracklet_ids,
+            anchor_tracklet_id=req.anchor_tracklet_id,
+            confirmed_rank=req.confirmed_rank,
+            source=req.source,
+            cos_sim=req.cos_sim,
+            final_score=req.final_score,
+            stage=req.stage,
+            beta=req.beta,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/wizard/mark")
+def api_wizard_mark(req: WizardMarkRequest):
+    try:
+        return get_ctrl().annotator.wizard_mark_tracklet(req.tracklet_id, req.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/wizard/remove_crop")
+def api_wizard_remove_crop(req: WizardRemoveCropRequest):
+    try:
+        return get_ctrl().annotator.wizard_remove_crop(req.tracklet_id, req.crop_rel)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/live/wizard/camera_status")
+def api_wizard_camera_status(req: WizardCamStatusRequest):
+    try:
+        return get_ctrl().annotator.wizard_set_camera_status(req.cam_id, req.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/live/camera/{cam_id}/extract")
+def api_wizard_extract_camera(cam_id: str, req: SingleCamExtractRequest):
+    try:
+        return get_ctrl().start_single_camera_extract(cam_id, sample_fps=req.sample_fps, force=req.force)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except (KeyError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/live/extract_status")
+def api_wizard_extract_status():
+    return get_ctrl().single_cam_job
+
+
+@app.get("/api/live/browse/{cam_id}")
+def api_live_browse(
+    cam_id: str,
+    center_sec: float = Query(default=0.0),
+    before_sec: float = Query(default=15.0),
+    after_sec: float = Query(default=180.0),
+    person_id: Optional[str] = Query(default=None),
+):
+    return get_ctrl().annotator.browse_camera_window(
+        cam_id=cam_id,
+        center_sec=center_sec,
+        before_sec=before_sec,
+        after_sec=after_sec,
+        person_id=person_id,
+    )
+
+
+@app.get("/api/live/export")
+def api_live_export():
+    c = get_ctrl()
+    p = c.annotator.annotation_path()
+    if not os.path.isfile(p):
+        c.annotator._save_gt(c.annotator.load_gt())
+    return FileResponse(p, media_type="application/json", filename=os.path.basename(p))
+
+
+@app.post("/api/live/journey/render/{person_id}")
+def api_live_render_journey(person_id: str, req: JourneyRenderRequest):
+    """Render a 1440x810 HD split-screen Rev 5.0 Journey Video for any annotated person."""
+    c = get_ctrl()
+    gt = c.annotator.load_gt()
+    person = next((x for x in gt.get("persons", []) if x["person_id"] == person_id), None)
+    if not person:
+        raise HTTPException(status_code=404, detail=f"Annotated person '{person_id}' not found.")
+    cluster_like = {
+        "cluster_id": person["person_id"],
+        "cover_crop": person.get("cover_crop", ""),
+        "tracklets": person.get("tracklets", []),
+    }
+    try:
+        return render_journey_video(
+            cluster=cluster_like,
+            cameras_meta=c.cameras,
+            slice_name=c.slice_name,
+            max_seg_sec=req.max_seg_sec,
+            out_fps=max(6, min(15, int(req.fps))),
+            out_dir=c.paths["base"],
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+def _ensure_h264_clip(c: PipelineController, cam_id: str, start: float, dur: float) -> Tuple[str, float, float]:
+    cam = next((x for x in c.cameras if x["cam_id"] == cam_id), None)
+    if not cam or not cam.get("video_available"):
+        raise HTTPException(status_code=404, detail=f"Video not available for {cam_id}")
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        raise HTTPException(status_code=500, detail="ffmpeg not found")
+
+    dur_clamped = max(4.0, min(120.0, float(dur)))
+    q_start = max(0.0, round(float(start) / 5.0) * 5.0)
+    seek_in_vid = max(0.0, q_start - float(cam.get("video_start_sec", 0.0)))
+
+    cache_dir = os.path.join(c.paths["base"], "clip_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    fname = f"{cam_id}_s{int(q_start)}_d{int(dur_clamped)}.mp4"
+    out_path = os.path.join(cache_dir, fname)
+
+    if not os.path.isfile(out_path) or os.path.getsize(out_path) < 2000:
+        tmp_path = out_path + f".{threading.get_ident()}.tmp.mp4"
+        cmd = [
+            ff, "-y", "-hide_banner", "-loglevel", "error",
+            "-ss", f"{seek_in_vid:.2f}",
+            "-i", cam["video_path"],
+            "-t", f"{dur_clamped:.2f}",
+            "-an",
+            "-vf", "scale=960:540",
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-crf", "24",
+            "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+            tmp_path,
+        ]
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        if proc.returncode != 0 or not os.path.isfile(tmp_path):
+            raise HTTPException(status_code=500, detail=f"Clip transcode failed: {proc.stderr.decode('utf-8', 'ignore')[:200]}")
+        try:
+            os.replace(tmp_path, out_path)
+        except OSError:
+            if os.path.isfile(tmp_path):
+                os.remove(tmp_path)
+
+    return out_path, q_start, dur_clamped
+
+
+@app.get("/api/clip/{cam_id}")
+def api_clip_h264(
+    cam_id: str,
+    start: float = Query(default=0.0),
+    dur: float = Query(default=60.0),
+):
+    """Serve a browser-universal H.264 960x540 clip around store time `start` (cached)."""
+    out_path, _qs, _dc = _ensure_h264_clip(get_ctrl(), cam_id, start, dur)
+    return FileResponse(out_path, media_type="video/mp4", headers={"Cache-Control": "max-age=3600"})
+
+
+@app.get("/api/live/camera/{cam_id}/clip_boxes")
+def api_live_clip_boxes(
+    cam_id: str,
+    start: float = Query(default=0.0),
+    dur: float = Query(default=60.0),
+):
+    """Return all live YOLO + BoT-SORT bounding boxes for a 60s clip in ONE single fetch."""
+    c = get_ctrl()
+    # Try precomputed first (0ms), otherwise ensure clip exists and run cached on-demand GPU YOLO
+    out_path = None
+    if c.annotator._load_boxes_for_cam(cam_id) is None:
+        out_path, start, dur = _ensure_h264_clip(c, cam_id, start, dur)
+    else:
+        dur = max(4.0, min(120.0, float(dur)))
+        start = max(0.0, round(float(start) / 5.0) * 5.0)
+    return c.annotator.get_clip_boxes(cam_id, start, dur, clip_mp4_path=out_path)
 
 
 @app.get("/api/status")
@@ -577,7 +1144,7 @@ def api_scene_frame(cam_id: str, sec: float = Query(default=0.0)):
     ff = shutil.which("ffmpeg")
     if not ff:
         raise HTTPException(status_code=500, detail="ffmpeg not found")
-    t = max(0.0, float(sec))
+    t = max(0.0, float(sec) - float(cam.get("video_start_sec", 0.0)))
     cmd = [
         ff, "-hide_banner", "-loglevel", "error",
         "-ss", f"{t:.2f}",

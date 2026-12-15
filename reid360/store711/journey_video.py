@@ -430,13 +430,14 @@ def render_journey_video(
     slice_name: str = "slice_30m",
     max_seg_sec: float = 8.0,
     out_fps: int = 10,
+    out_dir: Optional[str] = None,
 ) -> Dict:
-    """Render 1440x810 split-screen real-CCTV + Live 2-Floor Rev 4.0 Topology MP4."""
+    """Render 1440x810 split-screen real-CCTV + Live 2-Floor Rev 5.0 Topology MP4."""
     ff = shutil.which("ffmpeg")
     if not ff:
         raise RuntimeError("ffmpeg is required to render journey videos.")
 
-    paths = get_slice_paths(slice_name)
+    paths = get_slice_paths(slice_name, out_dir=out_dir)
     journeys_dir = os.path.join(paths["base"], "journeys")
     os.makedirs(journeys_dir, exist_ok=True)
 
@@ -520,6 +521,7 @@ def render_journey_video(
             if not cam_info or not os.path.isfile(cam_info["video_path"]):
                 continue
             clip_start = max(0.0, seg["start_sec"] - 0.4)
+            seek_in_vid = max(0.0, clip_start - float(cam_info.get("video_start_sec", 0.0)))
             raw_dur = max(2.0, (seg["end_sec"] - seg["start_sec"]) + 0.8)
             clip_dur = raw_dur if max_seg_sec <= 0 else min(raw_dur, float(max_seg_sec))
             est_clip_frames = max(1, int(round(clip_dur * out_fps)))
@@ -532,7 +534,7 @@ def render_journey_video(
             )
             dec_cmd = [
                 ff, "-hide_banner", "-loglevel", "error",
-                "-ss", f"{clip_start:.2f}",
+                "-ss", f"{seek_in_vid:.2f}",
                 "-i", cam_info["video_path"],
                 "-t", f"{clip_dur:.2f}",
                 "-vf", vf_str,

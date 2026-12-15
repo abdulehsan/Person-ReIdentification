@@ -6,7 +6,7 @@ const state = {
   clustersData: null,
   selectedClusterId: null,
   checkedIds: new Set(),
-  activeTab: "monitor",
+  activeTab: "live",
   lastPreviewVer: -1,
   lastClusterReloadAt: 0,
   lbItems: [],
@@ -48,6 +48,9 @@ async function init() {
   state.status = boot.status;
   bindEvents();
   renderStatus();
+  if (typeof window.initLiveAnnotator === "function") {
+    await window.initLiveAnnotator(boot);
+  }
   if (boot.status.has_clusters) {
     await loadClusters();
   }
@@ -211,6 +214,23 @@ function bindEvents() {
     const item = state.lbItems[state.lbIdx];
     if (!item) return;
     try {
+      if (item.wizard) {
+        const res = await postJSON("/api/live/wizard/remove_crop", {
+          tracklet_id: item.tracklet_id,
+          crop_rel: item.crop_rel,
+        });
+        toast(`Removed bad frame from ${item.tracklet_id}`);
+        state.lbItems.splice(state.lbIdx, 1);
+        if (!state.lbItems.length) closeLightbox();
+        else {
+          state.lbIdx = Math.min(state.lbIdx, state.lbItems.length - 1);
+          renderLightbox();
+        }
+        if (typeof window.onWizardCropRemoved === "function") {
+          window.onWizardCropRemoved(res);
+        }
+        return;
+      }
       const res = await postJSON("/api/gt/remove_crop", {
         cluster_id: item.cluster_id,
         tracklet_id: item.tracklet_id,
@@ -219,7 +239,6 @@ function bindEvents() {
       state.clustersData = { ready: true, ...res };
       toast(`Removed outlier crop from ${item.cam_id.toUpperCase()}`);
       renderAnnotate();
-      // Rebuild lightbox list for same cluster
       const cl = state.clustersData.clusters.find((x) => x.cluster_id === item.cluster_id);
       if (cl) {
         openLightboxForCluster(cl, Math.min(state.lbIdx, Math.max(0, state.lbItems.length - 2)));
@@ -246,7 +265,7 @@ function bindEvents() {
     if (e.target.id === "journey-modal") closeJourneyModal();
   });
   $("jm-rerender").addEventListener("click", () => {
-    if (state.journeyClusterId) playJourneyVideo(state.journeyClusterId);
+    if (state.journeyClusterId) playJourneyVideo(state.journeyClusterId, state.journeyOpts || {});
   });
 }
 
@@ -583,6 +602,7 @@ function openLightboxForCluster(c, startIdx) {
   state.lbItems = items;
   state.lbIdx = Math.max(0, Math.min(items.length - 1, startIdx));
   state.lbSceneMode = false;
+  $("lb-remove-crop").style.display = "inline-flex";
   $("crop-lightbox").style.display = "flex";
   renderLightbox();
 }
@@ -590,6 +610,16 @@ function openLightboxForCluster(c, startIdx) {
 window.openClusterLightbox = (globalIdx) => {
   const c = (state.clustersData?.clusters || []).find((x) => x.cluster_id === state.selectedClusterId);
   if (c) openLightboxForCluster(c, globalIdx);
+};
+
+window.openSimpleCropLightbox = (items, startIdx = 0, allowRemove = false) => {
+  if (!items || !items.length) return;
+  state.lbItems = items;
+  state.lbIdx = Math.max(0, Math.min(startIdx, items.length - 1));
+  state.lbSceneMode = false;
+  $("lb-remove-crop").style.display = allowRemove ? "inline-flex" : "none";
+  $("crop-lightbox").style.display = "flex";
+  renderLightbox();
 };
 
 function stepLightbox(delta) {
@@ -602,9 +632,13 @@ function closeLightbox() {
   $("crop-lightbox").style.display = "none";
 }
 
-window.playJourneyVideo = async (clusterId) => {
+window.playJourneyVideo = async (clusterId, opts = {}) => {
   state.journeyClusterId = clusterId;
-  const cl = (state.clustersData?.clusters || []).find((x) => x.cluster_id === clusterId);
+  state.journeyOpts = opts || {};
+  const isLive = Boolean(state.journeyOpts.live);
+  const cl = isLive
+    ? state.journeyOpts.person
+    : (state.clustersData?.clusters || []).find((x) => x.cluster_id === clusterId);
   $("journey-modal").style.display = "flex";
   $("jm-title").textContent = `${clusterId} — Real CCTV Journey Timeline (${cl ? cl.unique_cameras.length + " Cameras" : ""})`;
   $("jm-sub").textContent = cl ? `Path: ${cl.camera_path.join(" → ")} · ${cl.first_clock} – ${cl.last_clock}` : "Rendering...";
@@ -615,11 +649,12 @@ window.playJourneyVideo = async (clusterId) => {
   vid.style.display = "none";
   dl.style.display = "none";
   load.style.display = "block";
-  load.innerHTML = `<div style="font-size:24px;margin-bottom:8px">🎬</div>Cutting & stitching real 711 CCTV footage for <strong>${clusterId}</strong> with camera transitions... (usually 5–12s)`;
+  load.innerHTML = `<div style="font-size:24px;margin-bottom:8px">🎬</div>Cutting & stitching real 711 CCTV footage for <strong>${clusterId}</strong> with Rev 5.0 Live Topology Radar... (usually 5–12s)`;
 
   try {
     const maxSec = Number($("jm-seg-cap").value);
-    const res = await postJSON(`/api/journey/render/${clusterId}`, { max_seg_sec: maxSec, fps: 10 });
+    const url = isLive ? `/api/live/journey/render/${clusterId}` : `/api/journey/render/${clusterId}`;
+    const res = await postJSON(url, { max_seg_sec: maxSec, fps: 10 });
     load.style.display = "none";
     vid.src = res.video_url;
     vid.style.display = "block";

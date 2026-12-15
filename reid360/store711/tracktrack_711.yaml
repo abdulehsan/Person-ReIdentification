@@ -1,0 +1,33 @@
+# ReID-360 711 Super Store — TrackTrack (CVPR 2025) Static Ceiling CCTV Config (5 FPS)
+# Enables full Track-Perspective Association (TPA), NMS-deleted occlusion recovery (dets_del),
+# Track-Aware Initialization (TAI), and native YOLO ReID appearance features (model: auto).
+
+tracker_type: tracktrack
+track_high_thresh: 0.45
+track_low_thresh: 0.15
+new_track_thresh: 0.50
+track_buffer: 30        # 6 seconds occlusion buffer at 5 FPS
+match_thresh: 0.72
+lost_match_thr: 0.88    # Re-bind shoppers emerging from shelf / pillar occlusions
+
+# Association weights (HMIoU + native YOLO ReID appearance)
+iou_weight: 0.5
+reid_weight: 0.5
+conf_weight: 0.1
+angle_weight: 0.05
+
+# Iterative assignment
+penalty_p: 0.2
+penalty_q: 0.4
+reduce_step: 0.05
+
+# Track-Aware Initialization (suppresses duplicate tracks on overlapping detections)
+tai_thr: 0.55
+min_track_len: 3
+
+# Static ceiling CCTV -> disable camera motion compensation
+gmc_method: none
+
+# Native YOLO backbone ReID features (prevents Maroon->Grey crossover ID switches!)
+with_reid: True
+model: auto

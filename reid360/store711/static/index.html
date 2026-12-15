@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>711 Super Store — 30-Min Re-ID Pipeline &amp; Annotation Studio</title>
-  <link rel="stylesheet" href="/static/app.css?v=7" />
+  <title>ReID-360 · 711 Super Store Collaborative Studio</title>
+  <link rel="stylesheet" href="/static/app.css?v=14" />
 </head>
 <body>
   <header class="topbar">
@@ -13,26 +13,172 @@
         <span class="brand-mark">711</span>
         <div>
           <div class="brand-title">ReID-360 · 711 Store Studio</div>
-          <div class="brand-sub">20 Cameras · 2 Floors · Rev 5.0 Topology · Non-Destructive (F:\711_pipeline)</div>
+          <div class="brand-sub" id="hdr-slice-sub">20 Cameras · 2 Floors · Rev 5.0 Topology · SRS/SDS Algorithms 1–6</div>
         </div>
       </div>
     </div>
 
     <div class="tb-tabs">
-      <button class="tab-btn active" data-tab="monitor">1. Live Pipeline Monitor</button>
-      <button class="tab-btn" data-tab="annotate">2. Verify &amp; Annotate <span class="tab-pill" id="tab-id-pill">0</span></button>
-      <button class="tab-btn" data-tab="analytics">3. 2-Floor Store Journeys</button>
+      <button class="tab-btn active" data-tab="live">1. Camera-by-Camera Annotator <span class="tab-pill" id="tab-live-pill">0</span></button>
+      <button class="tab-btn" data-tab="monitor">2. Batch Pipeline</button>
+      <button class="tab-btn" data-tab="annotate">3. Offline Clusters <span class="tab-pill" id="tab-id-pill">0</span></button>
+      <button class="tab-btn" data-tab="analytics">4. 2-Floor Journeys</button>
     </div>
 
     <div class="tb-right">
+      <button class="btn btn-outline btn-xs" id="btn-open-setup" title="Configure slice folder & reviewer">⚙ Slice &amp; Paths</button>
       <span class="pill pill-slate" id="hdr-stage">IDLE</span>
       <span class="mono-xs" id="hdr-gpu">GPU Ready</span>
     </div>
   </header>
 
   <main class="main">
-    <!-- ==================== TAB 1: LIVE PIPELINE MONITOR ==================== -->
-    <section class="panel active" id="tab-monitor">
+    <!-- ==================== TAB 1: CAMERA-BY-CAMERA WIZARD ==================== -->
+    <section class="panel active" id="tab-live">
+      <!-- Row 1: Clean Minimal Progress & Metrics HUD -->
+      <div class="card live-hud">
+        <div class="live-hud-left">
+          <div class="hud-field">
+            <span class="hud-lbl">REVIEWER</span>
+            <select id="live-reviewer" class="sel sel-sm">
+              <option value="abdullah">Abdullah (Slice 1)</option>
+              <option value="taha">Taha (Slice 2)</option>
+              <option value="arham">Arham (Slice 3)</option>
+            </select>
+          </div>
+          <div class="hud-metric hud-metric-green" title="Soft milestone goal 50+ — never capped!">
+            <span class="hud-lbl">SUBJECTS (50+ GOAL)</span>
+            <strong id="lv-tracked">0 / 50+</strong>
+          </div>
+          <div class="hud-metric">
+            <span class="hud-lbl">CAMERAS DONE</span>
+            <strong id="lv-cams-done">0 / 20</strong>
+          </div>
+          <div class="hud-metric hud-metric-blue">
+            <span class="hud-lbl">RE-ID R1 / R5</span>
+            <strong><span id="lv-r1">—</span> · <span id="lv-r5">—</span></strong>
+          </div>
+          <div class="hud-metric" title="TrackTrack within-camera splits recovered via TransReID-SSL (Track Fragmentation)">
+            <span class="hud-lbl">TRACKER MERGES</span>
+            <strong id="lv-bs-merges">0 · 1.00×</strong>
+          </div>
+        </div>
+
+        <div class="live-hud-right">
+          <div class="algo-pop-wrap">
+            <button class="btn btn-outline btn-xs" id="lv-btn-algo">⚙ Engine: 1–2 Hops · β=0</button>
+            <div class="algo-popover" id="lv-algo-pop" style="display:none">
+              <div class="ap-title">SRS/SDS Matching Engine</div>
+              <label class="ap-row">
+                <span><input type="checkbox" id="lv-prefilter" checked /> Algo 4 Pre-Filter (Block Teleports)</span>
+              </label>
+              <label class="ap-row">
+                <span>Algo 3 BFS Scope</span>
+                <select id="lv-scope" class="sel sel-sm">
+                  <option value="depth1">1-Hop Neighbors Only</option>
+                  <option value="depth2">1–2 Hops Only</option>
+                  <option value="global" selected>Full Algo 3 (1→2→Global + A4 Gate)</option>
+                </select>
+              </label>
+              <label class="ap-row">
+                <span>Algo 2 Edge Weight (β)</span>
+                <select id="lv-beta" class="sel sel-sm">
+                  <option value="0" selected>β = 0.00 (Supermarket Uniform)</option>
+                  <option value="0.08">β = 0.08 (Light Frequency Bias)</option>
+                  <option value="0.18">β = 0.18 (Strong Frequency Bias)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <button class="btn btn-outline btn-xs" id="lv-btn-subjects">👥 Subjects &amp; Merge (<span id="lv-subj-cnt">0</span>)</button>
+          <button class="btn btn-navy btn-xs" id="lv-btn-sync">☁ Branch Sync</button>
+        </div>
+      </div>
+
+      <!-- Row 2: 20-Camera Topology Walk Strip (Work 1 Camera at a Time!) -->
+      <div class="card wz-cam-strip-wrap">
+        <div class="wz-strip-top">
+          <span class="wz-strip-title">STEP 1 → 20 · SELECT CAMERA (TOPOLOGY WALK ORDER)</span>
+          <div class="ctrl-row">
+            <span class="muted-xs" id="wz-extract-msg" style="display:none;color:#2563eb;font-weight:700"></span>
+            <button class="btn btn-outline btn-xs" id="wz-btn-cam-extract" title="Run YOLO26l + BoT-SORT + TransReID-SSL on ONLY this selected camera">⚡ Extract This Camera</button>
+            <button class="btn btn-green btn-xs" id="wz-btn-cam-done">✓ Mark Camera Done</button>
+          </div>
+        </div>
+        <div class="wz-cam-strip" id="wz-cam-strip"></div>
+      </div>
+
+      <!-- Row 3: Clean 3-Part Camera-by-Camera Decision Stage -->
+      <div class="wz-main-grid">
+        <!-- COL 1: Chronological Camera Queue -->
+        <aside class="card wz-queue-col">
+          <div class="wz-q-controls">
+            <div class="wz-q-seg">
+              <button class="wz-seg-btn active" id="wz-sort-time" data-sort="time">⏱ Time Flow</button>
+              <button class="wz-seg-btn" id="wz-sort-match" data-sort="best_match">⚡ Best Matches</button>
+            </div>
+            <div class="wz-q-filters">
+              <select id="wz-filter" class="sel sel-sm" style="flex:1">
+                <option value="pending" selected>Pending</option>
+                <option value="assigned">Assigned ✓</option>
+                <option value="skipped">Skipped</option>
+                <option value="noise">Noise</option>
+                <option value="all">All Tracks</option>
+              </select>
+              <select id="wz-mindur" class="sel sel-sm" title="Hide brief walk-by fragments">
+                <option value="0">All dur</option>
+                <option value="2" selected>≥ 2s</option>
+                <option value="4">≥ 4s</option>
+              </select>
+            </div>
+            <div class="muted-xs" id="wz-q-summary" style="padding:2px 2px 0">Loading queue...</div>
+          </div>
+          <div class="wz-queue-list" id="wz-queue-list"></div>
+        </aside>
+
+        <!-- COL 2: Current Tracklet Spotlight (Big Crops + Drop Bad Frame + Watch Clip) -->
+        <div class="card wz-spotlight-col" id="wz-spotlight">
+          <div class="lv-target-empty">
+            <div style="font-size:26px;margin-bottom:6px">📷</div>
+            <strong>Select a Camera &amp; Tracklet to Begin</strong>
+            <p class="muted-xs">Pick any camera from the top strip (start with <b>C03 Main Entrance</b>) and review tracklets cleanly in time order.</p>
+          </div>
+        </div>
+
+        <!-- COL 3: Smart Matching Panel (Cross-Cam Known Subjects OR Within-Cam BoT-SORT Splits) -->
+        <div class="card wz-match-col">
+          <div class="lv-subtabs" style="margin-bottom:10px">
+            <button class="lv-subtab active" id="wz-mtab-subj" data-mtab="subjects">🎯 Match Known Subjects <span class="lv-st-pill" id="wz-pill-subj">0</span></button>
+            <button class="lv-subtab" id="wz-mtab-same" data-mtab="samecam">🔗 Same-Cam Splits <span class="lv-st-pill" id="wz-pill-same">0</span></button>
+          </div>
+
+          <!-- Panel A: Match Known Registered Subjects (Top-5 + Top-20 + Manual Pick) -->
+          <div class="lv-subpane active" id="wz-pane-subjects">
+            <div class="lv-cand-head">
+              <div class="muted-xs" id="wz-subj-sub">Ranked by SRS/SDS Algo 4 Pre-Filter + Algo 3</div>
+              <input id="wz-subj-search" class="search-input" type="text" placeholder="Filter P-001..." style="width:120px;padding:4px 8px;font-size:11.5px" />
+            </div>
+            <div id="wz-subj-top5" class="wz-match-list"></div>
+            <div class="lv-fallback-bar" id="wz-more-bar" style="display:none">
+              <button class="btn btn-outline btn-xs" id="wz-toggle-more">+ Not in Top-5? Show Ranks #6–#20 (<span id="wz-more-cnt">0</span>)</button>
+            </div>
+            <div id="wz-subj-more" class="wz-match-list" style="display:none;margin-top:8px"></div>
+          </div>
+
+          <!-- Panel B: Within-Camera TransReID-SSL BoT-SORT Split Merger -->
+          <div class="lv-subpane" id="wz-pane-samecam">
+            <div class="wz-same-banner">
+              <strong>TransReID-SSL Same-Camera Split Detector</strong>
+              <div class="muted-xs">Check any tracklets in this camera that are the <b>exact same person</b> (split by occlusion or re-entry). They will merge into 1 Subject and log Tracker Fragmentation!</div>
+            </div>
+            <div id="wz-same-list" class="wz-match-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LIVE PIPELINE MONITOR ==================== -->
+    <section class="panel" id="tab-monitor">
       <div class="mon-top">
         <!-- Left: Live Preview + Controls -->
         <div class="card preview-card">
@@ -250,6 +396,111 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=8"></script>
+  <!-- SLICE & PATH SETUP MODAL (For Abdullah, Taha, Arham) -->
+  <div class="lightbox" id="setup-modal" style="display:none">
+    <div class="lb-card" style="max-width:640px">
+      <div class="lb-head">
+        <div>
+          <strong>Slice &amp; Folder Path Configuration</strong>
+          <div class="muted-xs">Point to your local 40-min video folder on any drive (never modifies F:\711_organized)</div>
+        </div>
+        <button class="btn btn-outline btn-xs" id="setup-close">✕ Close</button>
+      </div>
+      <div class="modal-form">
+        <label class="mf-row">
+          <span>Assigned Slice Preset</span>
+          <select id="setup-slice" class="sel"></select>
+        </label>
+        <label class="mf-row">
+          <span>Reviewer Name</span>
+          <input id="setup-reviewer" class="search-input" type="text" placeholder="abdullah / taha / arham" />
+        </label>
+        <label class="mf-row">
+          <span>Videos Folder Path (20 c01..c20 .mp4 files)</span>
+          <input id="setup-vdir" class="search-input" type="text" placeholder="e.g. D:\711_slices\slice_2_taha  or  data\store711\slice_2_taha" />
+        </label>
+        <label class="mf-row">
+          <span>Pipeline Output Folder (tracks, crops, embeddings — leave blank for default)</span>
+          <input id="setup-odir" class="search-input" type="text" placeholder="Auto: F:\711_pipeline\<slice> or data\store711\pipeline\<slice>" />
+        </label>
+        <div class="mf-actions">
+          <button class="btn btn-navy" id="setup-apply">✓ Apply &amp; Load Slice</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BRANCH SYNC MODAL (Git Push Instructions — Zero Video Leaks) -->
+  <div class="lightbox" id="sync-modal" style="display:none">
+    <div class="lb-card" style="max-width:680px">
+      <div class="lb-head">
+        <div>
+          <strong>☁ Sync Ground-Truth JSON to Your Team Branch</strong>
+          <div class="muted-xs">Only your tiny JSON file (&lt; 500 KB, zero images/videos) is pushed — main stays clean</div>
+        </div>
+        <button class="btn btn-outline btn-xs" id="sync-close">✕ Close</button>
+      </div>
+      <div class="modal-form">
+        <div id="sync-summary" class="sync-summary-box"></div>
+        <div class="muted-xs" style="margin-top:8px">Copy &amp; run in your project terminal to push your progress safely:</div>
+        <pre id="sync-cmds" class="sync-code"></pre>
+        <div class="mf-actions">
+          <button class="btn btn-outline btn-xs" id="sync-copy">📋 Copy Git Commands</button>
+          <a href="/api/live/export" class="btn btn-navy btn-xs" download>⬇ Download JSON Backup</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WATCH CLIP MODAL (On-Demand H.264 Player + Live 60 FPS YOLO/BoT-SORT Boxes) -->
+  <div class="lightbox" id="clip-modal" style="display:none">
+    <div class="lb-card" style="width:min(980px,95vw)">
+      <div class="lb-head">
+        <div>
+          <strong id="cm-title">Camera Clip Preview</strong>
+          <div class="muted-xs" id="cm-sub">Amber box = highlighted target tracklet · Live YOLO26l + BoT-SORT overlay</div>
+        </div>
+        <div class="lb-actions">
+          <select id="cm-speed" class="sel sel-sm">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+          <button class="btn btn-outline btn-xs" id="cm-close">✕ Close (Esc)</button>
+        </div>
+      </div>
+      <div style="padding:12px;background:#0b1220">
+        <div class="lv-stage" id="cm-stage">
+          <video id="cm-video" controls autoplay playsinline muted></video>
+          <canvas id="cm-overlay"></canvas>
+          <div class="lv-clock-badge" id="cm-clock">20:00:00</div>
+          <div class="lv-box-pill" id="cm-box-pill">Loading YOLO boxes...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBJECTS MANAGER, MERGE & JOURNEY VIDEOS MODAL -->
+  <div class="lightbox" id="subjects-modal" style="display:none">
+    <div class="lb-card" style="width:min(1100px,96vw)">
+      <div class="lb-head">
+        <div>
+          <strong>Registered Subjects (<span id="sm-count">0</span>) · Merge &amp; Journey Videos</strong>
+          <div class="muted-xs">Check 2+ subjects to merge duplicates, inspect their tracks, or export HD Rev 5.0 Journey Videos</div>
+        </div>
+        <div class="lb-actions">
+          <button class="btn btn-navy btn-xs" id="sm-merge-selected" style="display:none">🔗 Merge Selected (<span id="sm-merge-cnt">0</span>)</button>
+          <a href="/api/live/export" class="btn btn-outline btn-xs" download>⬇ Download GT JSON</a>
+          <button class="btn btn-outline btn-xs" id="sm-close">✕ Close (Esc)</button>
+        </div>
+      </div>
+      <div style="padding:14px;overflow-y:auto;max-height:76vh">
+        <div id="sm-grid" class="sm-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=12"></script>
+  <script src="/static/live_annotate.js?v=7"></script>
 </body>
 </html>

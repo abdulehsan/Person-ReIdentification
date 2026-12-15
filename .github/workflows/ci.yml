@@ -1,0 +1,46 @@
+name: ReID-360 CI & Annotation Validator
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main", "feat/**"]
+
+jobs:
+  test-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Guard against accidental video, crop, or weight leaks
+        run: |
+          LEAKED=$(git ls-files '*.mp4' '*.avi' '*.mkv' '*.dav' '*.pt' '*.pth' '*.npy' '*.faiss' '*.index' 'data/*' 'weights/*')
+          if [ -n "$LEAKED" ]; then
+            echo "ERROR: Large/private files tracked in git:"
+            echo "$LEAKED"
+            exit 1
+          fi
+          echo "Clean repo: zero videos, weights, or numpy arrays tracked."
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight CI dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy pytest
+
+      - name: Compile-check store711 Python modules
+        run: |
+          python -m py_compile reid360/store711/*.py
+
+      - name: Run SRS/SDS Algorithms 1-6 unit tests
+        run: |
+          pytest tests/test_srs_engine.py -v
+
+      - name: Validate teammate Ground-Truth annotation JSONs
+        run: |
+          python -m reid360.store711.validate_annotations
